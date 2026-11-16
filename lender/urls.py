@@ -22,8 +22,9 @@ urlpatterns = [
     path("", views.standby, name="standby"),
     path("scan/isbn/<mode:mode>/", views.isbn_scan, name="isbn_scan"),
     path("scan/qr/<mode:mode>/", views.qr_scan, name="qr_scan"),
-    path("user_auth/<mode:mode>",views.user_auth,name="user_auth"),
+    path("auth/submit/<mode:mode>/", views.auth_submit, name="auth_submit"), 
     path("finish/", views.finish, name="finish"),
     path("cancel/", views.cancel, name="cancel"),
-    path("api/book/<str:isbn>/", views.book_info, name="book_info"),
+    path("book/<str:isbn>/", views.book_info, name="book_info"),
+    path("selected/<str:mode>/",views.save_selected_books,name="save_selected_books"),
 ]

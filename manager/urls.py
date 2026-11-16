@@ -1,3 +1,4 @@
+from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views
@@ -5,6 +6,8 @@ from . import views
 app_name = "manager"
 
 urlpatterns = [
+    # ログアウト（ログイン画面へ戻す）
+    path("logout/", auth_views.LogoutView.as_view(next_page="phone:login"), name="logout"),
     # 図書
     path("books/", views.book_list, name="book_list"),
     path("books/add/", views.book_add, name="book_add"),
@@ -16,6 +19,7 @@ urlpatterns = [
     path("users/<int:user_id>/", views.user_detail, name="user_detail"),
     path("users/<int:user_id>/deactivate/", views.user_deactivate, name="user_deactivate"),
     path("users/<int:user_id>/extend/", views.user_extend_graduation, name="user_extend_graduation"),
+    path("users/<int:user_id>/extend/cancel/", views.user_cancel_extension, name="user_cancel_extension"),
     # 学科
     path("departments/", views.department_list, name="department_list"),
     path("departments/<int:department_id>/deactivate/", views.department_deactivate, name="department_deactivate"),
