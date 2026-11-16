@@ -1,1 +1,95 @@
 {% extends "manager_base.html" %}
+
+{% block title %}通知内容一覧{% endblock title %}
+
+{% block style %}
+<style>
+  .notice-wrap { max-width: 720px; }
+  .notice-panel { background: #d9d9d9; }
+  .notice-row { background: #fff; }
+  .unread-dot {
+    width: .8rem; height: .8rem; border-radius: 50%;
+    background: #ff3b3b; flex: none;
+  }
+    .read-dot {
+    width: .8rem; height: .8rem; border-radius: 50%;
+    background: #d9d9d9; flex: none;
+  }
+  .legend { background: #fff; }
+  .legend .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="container notice-wrap py-4">
+  <h1 class="h5 mb-3">通知内容一覧</h1>
+
+  {# 操作行 #}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.number }}"
+       class="btn btn-primary btn-sm">更新</a>
+
+    {% if page_obj.has_previous %}
+    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.previous_page_number }}"
+       class="btn btn-secondary btn-sm">前へ</a>
+    {% else %}
+    <button type="button" class="btn btn-secondary btn-sm" disabled>前へ</button>
+    {% endif %}
+
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+
+    {% if page_obj.has_next %}
+    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.next_page_number }}"
+       class="btn btn-secondary btn-sm">次へ</a>
+    {% else %}
+    <button type="button" class="btn btn-secondary btn-sm" disabled>次へ</button>
+    {% endif %}
+
+    <div class="ms-auto">
+      {% if only_rental %}
+      <a href="?order={{ order }}" class="btn btn-primary btn-sm">貸出のみ表示：ON</a>
+      {% else %}
+      <a href="?filter=rental&order={{ order }}" class="btn btn-secondary btn-sm">貸出のみ表示</a>
+      {% endif %}
+    </div>
+  </div>
+
+    {# 凡例 #}
+  <div class="legend d-inline-flex align-items-center gap-4 rounded px-3 py-2 mb-2 small">
+    <span class="d-flex align-items-center gap-2">
+      <span class="dot" style="background:#ff3b3b"></span>未読
+    </span>
+    <span class="d-flex align-items-center gap-2">
+      <span class="dot" style="background:#d9d9d9"></span>既読
+    </span>
+  </div>
+
+  {# 一覧 #}
+  <div class="notice-panel rounded p-3">
+    <div class="mb-2">
+      {% if order == "old" %}
+      <a href="?{% if only_rental %}filter=rental&{% endif %}order=new"
+         class="btn btn-light btn-sm">古い順 ↑</a>
+      {% else %}
+      <a href="?{% if only_rental %}filter=rental&{% endif %}order=old"
+         class="btn btn-light btn-sm">新着順 ↓</a>
+      {% endif %}
+    </div>
+
+    <div class="d-grid gap-2">
+      {% for n in page_obj %}
+      <div class="notice-row d-flex align-items-center gap-3 px-3 py-3 rounded">
+        {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
+        {% else %}<span class="read-dot"></span>{% endif %}
+        <div class="flex-grow-1 text-break">
+          {{ n.notice_class.name }}（{{ n.student.student_name }}）
+        </div>
+        <small class="text-nowrap">{{ n.created_at|date:"Y n/j" }}</small>
+      </div>
+      {% empty %}
+      <div class="notice-row px-3 py-3 rounded text-muted">通知はありません。</div>
+      {% endfor %}
+    </div>
+  </div>
+</main>
+{% endblock content %}

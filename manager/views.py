@@ -25,7 +25,7 @@ from django.db.models import F
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
-from library.models import Book, BookTag, Tag
+from library.models import AdminNotice,Book, BookTag, Tag
 from .models import Loan
 
 # TODO: 実装が進んだら、管理者のみ許可する（@staff_member_required など）
@@ -498,7 +498,26 @@ def report_detail(request, report_id):
 
 
 def notice_list(request):
-    return render(request, "manager/notice_list.html")
+    qs = AdminNotice.objects.select_related("notice_class", "student", "rental")
+
+    # 絞り込み（貸出のみ）
+    only_rental = request.GET.get("filter") == "rental"
+    if only_rental:
+        qs = qs.filter(notice_class__name__contains="貸出")
+
+    # 並び替え（新着順 / 古い順）
+    order = request.GET.get("order", "new")
+    if order != "old":
+        order = "new"
+    qs = qs.order_by("created_at" if order == "old" else "-created_at")
+
+    page_obj = Paginator(qs, PER_PAGE).get_page(request.GET.get("page"))
+
+    return render(request, "manager/notice_list.html", {
+        "page_obj": page_obj,
+        "only_rental": only_rental,
+        "order": order,
+    })
 
 
 def user_notice_list(request):
