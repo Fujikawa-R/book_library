@@ -584,9 +584,8 @@ def report_detail(request, report_id):
     return render(request, "manager/report_detail.html", {"report_id": report_id})
 
 
-@admin_required
 def notice_list(request):
-    qs = AdminNotice.objects.select_related("notice_class", "student", "rental")
+    qs = AdminNotice.objects.select_related("notice_class", "student", "rental__book")
 
     # 絞り込み（貸出のみ）
     only_rental = request.GET.get("filter") == "rental"

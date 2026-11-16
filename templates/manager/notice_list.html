@@ -81,8 +81,10 @@
       <div class="notice-row d-flex align-items-center gap-3 px-3 py-3 rounded">
         {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
         {% else %}<span class="read-dot"></span>{% endif %}
-        <div class="flex-grow-1 text-break">
-          {{ n.notice_class.name }}（{{ n.student.student_name }}）
+                <div class="flex-grow-1 text-break">
+          <span class="fw-bold">{{ n.notice_class.name }}</span>
+          「{{ n.rental.book.title }}」
+          <small class="text-muted">{{ n.student.student_name }}</small>
         </div>
         <small class="text-nowrap">{{ n.created_at|date:"Y n/j" }}</small>
       </div>

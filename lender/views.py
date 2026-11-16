@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Count
 
 from accounts.models import Student, TransactionQR 
-from library.models import Book, Rental 
+from library.models import AdminNotice, Book, NoticeClass, Rental
 from django.urls import reverse
 
 import json
@@ -230,8 +230,13 @@ def auth_submit(request, mode):
                 if lent.get(book.id, 0) >= book.total_copies:
                     raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
 
+                notice_class = NoticeClass.objects.filter(name="貸出").first()
             for book in books:
-                Rental.objects.create(student=student, book=book)
+                rental = Rental.objects.create(student=student, book=book)
+                if notice_class:
+                    AdminNotice.objects.get_or_create(
+                        notice_class=notice_class, student=student, rental=rental
+                    )
     except ValueError as e:
         return fail(str(e))
 
