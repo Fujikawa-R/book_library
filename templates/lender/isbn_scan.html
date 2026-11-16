@@ -7,8 +7,9 @@
 <h5 class="h5 mb-3">ISBNを手動入力またはリーダーにスキャンしてください</h5>
 
 <form id="isbn_form" class="d-flex gap-2 mx-auto" style="max-width: 640px;">
+  {% csrf_token %}
   <input id="isbn_input" type="text" class="form-control" autocomplete="off" autofocus
-         placeholder="ISBN(10桁または13桁。ハイフンは省略可)">
+        placeholder="ISBN(10桁または13桁。ハイフンは省略可)">
   <button id="isbn_add" type="submit" class="btn btn-primary text-nowrap">追加</button>
 </form>
 <p id="message" class="my-2"></p>
@@ -32,9 +33,9 @@
 <script>
 const MODE = "{{ mode }}";
 
-const CONFIRM_URL = MODE === "loan"
-    ? "{% url 'lender:user_auth' 'loan' %}"
-    : "{% url 'lender:user_auth' 'return' %}";  // 確定 → 本人確認
+const CONFIRM_URL = "{% url 'lender:qr_scan' mode %}"; // 確定 → 本人確認
+
+const SAVE_BOOKS_URL = "{% url 'lender:save_selected_books' mode %}";
 
 const BOOK_API    = "{% url 'lender:book_info' 'ISBN' %}";            // 'ISBN' は、後で置き換える目印
 
@@ -100,6 +101,11 @@ async function addBook(raw) {
       input.value = "";
       return;
     }
+    if (books.size >= 2) {
+      show("追加できる本は2種類までです");
+      input.value = "";
+      return;
+    }
     books.set(data.isbn, { isbn: data.isbn, title: data.title, author: data.author });
     render();
     show("追加しました: " + data.title);
@@ -119,10 +125,47 @@ document.getElementById("isbn_form").onsubmit = (e) => {
   addBook(input.value);
 };
 
-// 共通の画面遷移
-function goNext(url) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...books.values()]));
-  location.href = url;
+// 確定ボタン：ISBNをDjangoへ送信してから画面遷移
+async function goNext(url) {
+  if (busy || books.size === 0) return;
+
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "送信中...";
+
+  try {
+    const response = await fetch(SAVE_BOOKS_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": document.querySelector(
+          "#isbn_form [name=csrfmiddlewaretoken]"
+        ).value
+      },
+      body: JSON.stringify({
+        books: [...books.values()].map(b => ({
+          isbn: b.isbn
+        }))
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      show(data.error || "ISBNの送信に失敗しました");
+      return;
+    }
+
+    // 送信成功後、本人認証画面へ
+    location.href = url;
+
+  } catch (error) {
+    console.error(error);
+    show("通信に失敗しました");
+
+  } finally {
+    confirmBtn.disabled = books.size === 0;
+    confirmBtn.textContent = "確定";
+  }
 }
 
 confirmBtn.onclick = () => goNext(CONFIRM_URL);
