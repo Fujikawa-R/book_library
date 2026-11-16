@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 
+from decouple import config
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -47,6 +49,9 @@ INSTALLED_APPS = [
 
 AUTH_USER_MODEL = 'accounts.User'
 ALLOWED_EMAIL_DOMAINS = ['morijyobi.ac.jp']
+
+# Slack Bot Token（.env の SLACK_BOT_TOKEN から読む。未設定なら Slack 連携をスキップ）
+SLACK_BOT_TOKEN = config('SLACK_BOT_TOKEN', default='')
 
 LOGIN_URL = 'phone:login'
 LOGIN_REDIRECT_URL = 'phone:mypage'

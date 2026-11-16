@@ -13,6 +13,7 @@ from django.utils import timezone
 from accounts.models import User
 from library.models import Book, Rental, Review, Tag
 from accounts.models import Student, Department, TransactionQR
+from library import slack
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
 
 import qrcode
@@ -451,6 +452,19 @@ def signup(request):
         if name_error:
             errors.append(name_error)
 
+        # メールアドレスから Slack ID を取得（他の入力が全部OKのときだけ問い合わせる）
+        slack_id = None
+        if not errors and slack.is_configured():
+            try:
+                slack_id = slack.get_slack_id_by_email(email)
+            except slack.SlackUserNotFound:
+                errors.append("このメールアドレスのSlackアカウントが見つかりません。Slackに登録しているアドレスを入力してください。")
+            except slack.SlackError:
+                errors.append("Slackとの通信に失敗しました。時間をおいて再度お試しください。")
+            else:
+                if Student.objects.filter(slack_id=slack_id).exists():
+                    errors.append("このSlackアカウントはすでに登録されています。")
+
         #登録
         if not errors:
             with transaction.atomic():
@@ -465,7 +479,8 @@ def signup(request):
                     student_no = student_id,
                     student_name = student_name,
                     department = department,
-                    enrollment_year = year
+                    enrollment_year = year,
+                    slack_id = slack_id,
                 )
 
             login(request,user)
