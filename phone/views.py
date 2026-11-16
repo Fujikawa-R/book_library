@@ -5,6 +5,7 @@ from django.db.models import Q, Avg
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.urls import reverse
@@ -27,9 +28,27 @@ def make_qr_svg(data):
     return img.to_string(encoding="unicode")
 
 
+def admin_mypage(request):
+    """管理者用マイページ。管理画面へのリンクと、自分が書いた口コミを表示する。"""
+    my_reviews = (
+        Review.objects.filter(admin_user=request.user, is_active=True)
+        .select_related("book")
+        .order_by("-updated_at")
+    )
+    return render(request, "phone/admin_mypage.html", {
+        "my_reviews": my_reviews,
+    })
+
+
 @login_required
 def mypage(request):
-    student = get_object_or_404(Student.objects.select_related("user"), user=request.user)
+    student = Student.objects.select_related("user").filter(user=request.user).first()
+    if student is None:
+        # 管理者は Student を持たないので管理者用マイページへ
+        if is_admin_user(request.user):
+            return admin_mypage(request)
+        raise Http404("この画面は生徒・管理者のみ利用できます。")
+
     today = timezone.localdate()
 
     # 取引用QRは1日1つ。今日の分がなければ作る
@@ -60,6 +79,15 @@ def mypage(request):
         "current_rentals": current_rentals,
         "past_rentals": past_rentals,
     })
+
+def is_admin_user(user):
+    return user.is_authenticated and (user.role == User.Role.ADMIN or user.is_superuser)
+
+
+class PhoneLoginView(LoginView):
+    """スマホ用ログイン。生徒・管理者とも phone のマイページへ（LOGIN_REDIRECT_URL）。"""
+    template_name = "registration/phone_login.html"
+
 
 def check_student_name(name):
     """名前の入力チェック。問題があればエラーメッセージ、なければ None。"""

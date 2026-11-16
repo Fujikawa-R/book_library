@@ -49,8 +49,8 @@
             <!-- メールアドレス -->
             <div class="form-group">
                 <label for="email">メールアドレス</label>
-                <input type="email" id="email" name="email" value="{{ request.user.email }}" autocomplete="email" readonly
-                    required>
+                <input type="email" id="email" name="email" value="{{ request.user.email }}"
+                    autocomplete="email" readonly required>
             </div>
 
             <!-- 閲覧モードのパスワード -->
@@ -86,8 +86,8 @@
                     <label for="new_password">新しいパスワード</label>
 
                     <div class="password-input-wrapper">
-                        <input type="password" id="new_password" name="new_password" autocomplete="new-password"
-                            placeholder="新しいパスワード" disabled>
+                        <input type="password" id="new_password" name="new_password"
+                            autocomplete="new-password" placeholder="新しいパスワード" disabled>
 
                         <button type="button" class="password-toggle" aria-label="パスワードを表示" aria-pressed="false">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -101,13 +101,11 @@
 
                 <!-- 新しいパスワード確認 -->
                 <div class="form-group">
-                    <label for="confirm_password">
-                        新しいパスワード（確認用）
-                    </label>
+                    <label for="confirm_password">新しいパスワード（確認用）</label>
 
                     <div class="password-input-wrapper">
-                        <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password"
-                            placeholder="もう一度入力してください" disabled>
+                        <input type="password" id="confirm_password" name="confirm_password"
+                            autocomplete="new-password" placeholder="もう一度入力してください" disabled>
 
                         <button type="button" class="password-toggle" aria-label="パスワードを表示" aria-pressed="false">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -151,15 +149,19 @@
             </div>
 
         </form>
-        <form method="post" action="{% url 'phone:logout' %}">
-    {% csrf_token %}
 
-    <button type="submit" class="logout-button">
-        ログアウト
-    </button>
-</form>
+        <!-- ログアウト -->
+        <form method="post" action="{% url 'phone:logout' %}" class="logout-form">
+            {% csrf_token %}
+
+            <button type="submit" class="logout-button">
+                ログアウト
+            </button>
+        </form>
+
     </div>
 </main>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
@@ -269,7 +271,6 @@
         passwordToggles.forEach(button => {
             button.addEventListener("click", function () {
                 const input = this.parentElement.querySelector("input");
-
                 const isHidden = input.type === "password";
 
                 // パスワードの表示状態を変更
@@ -277,9 +278,7 @@
 
                 // 目のアイコンの状態を変更
                 this.classList.toggle("is-visible", isHidden);
-
                 this.setAttribute("aria-pressed", String(isHidden));
-
                 this.setAttribute(
                     "aria-label",
                     isHidden ? "パスワードを非表示" : "パスワードを表示"
@@ -311,7 +310,6 @@
                     showToast("新しいパスワードが一致しません。", "error");
                     return;
                 }
-
             }
 
             // 送信直前に disabled を外さないと学科が POST されない
