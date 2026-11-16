@@ -14,6 +14,7 @@ from accounts.models import User
 from library.models import Book, Rental, Review, Tag
 from accounts.models import Student, Department, TransactionQR
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
+from lender.views import normalize_isbn
 
 import qrcode
 import qrcode.image.svg
@@ -211,6 +212,9 @@ def setting(request):
         "success": success,
     })
 
+ISBN_PARTIAL_MIN_LENGTH = 4  # ISBNの一部で探すときの最低桁数（短すぎると関係ない本まで出るため）
+
+
 def book_search(request):
     books = Book.objects.filter(is_suspended=False)
 
@@ -218,10 +222,19 @@ def book_search(request):
     sort = request.GET.get("sort", "rating")
 
     if query:
-        books = books.filter(
-            Q(title__icontains=query) |
-            Q(author__icontains=query)
-        )
+        condition = Q(title__icontains=query) | Q(author__icontains=query)
+
+        # ISBN（10桁/13桁・ハイフン可）が入力されたら ISBN でも探す
+        isbn = normalize_isbn(query)
+        if isbn:
+            condition |= Q(isbn=isbn)
+
+        # 数字だけ（ハイフン・空白可）なら ISBN の一部としても探す（例：末尾の数桁だけ）
+        digits = re.sub(r"[-\s]", "", query)
+        if digits.isdigit() and len(digits) >= ISBN_PARTIAL_MIN_LENGTH:
+            condition |= Q(isbn__contains=digits)
+
+        books = books.filter(condition)
 
     books = list(books)
 
@@ -493,9 +506,29 @@ def review_report(request, review_id):
     return render(request, "phone/review_report.html", {"review_id": review_id})
 
 
+def find_book_by_isbn(raw):
+    """ISBN（10桁/13桁・ハイフン可）から公開中の本を探す。(book, エラーメッセージ) を返す。"""
+    isbn = normalize_isbn(raw)
+    if isbn is None:
+        return None, "ISBNの形式が正しくありません。"
+    book = Book.objects.filter(isbn=isbn, is_suspended=False).first()
+    if book is None:
+        return None, f"ISBN {isbn} の本は蔵書にありません。"
+    return book, None
+
+
 def isbn_scan(request):
-    return render(request, "phone/isbn_scan.html")
+    """カメラでISBNバーコードを読む画面。読めたら ?isbn= 付きで同じURLに来るので、本があれば詳細へ。"""
+    error = None
+    raw = request.GET.get("isbn", "").strip()
+    if raw:
+        book, error = find_book_by_isbn(raw)
+        if book is not None:
+            return redirect("phone:book_detail", isbn=book.isbn)
+
+    return render(request, "phone/isbn_scan.html", {"error": error})
 
 
 def isbn_typing(request):
-    return render(request, "phone/isbn_typing.html")
+    """ISBNの手入力は図書検索の検索欄で行うので、検索画面へ戻す。"""
+    return redirect(reverse("phone:book_search") + "#isbn")
