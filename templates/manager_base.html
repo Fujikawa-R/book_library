@@ -15,17 +15,33 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 56px;
+    gap: 1rem;
+    height: 60px;
     padding: 0 4rem;
-    background: #b9b4b2;
-    color: #000;
+    background: linear-gradient(90deg, #2563eb, #1d4ed8);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
   }
 
   .app-header__title {
-    font-size: 1.25rem;
-    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-decoration: none;
-    color: inherit;
+    color: #fff;
+  }
+
+  .app-header__title:hover {
+    color: #dbeafe;
+  }
+
+  .app-header__actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
   }
 
   .app-header__menu {
@@ -35,15 +51,22 @@
 
   .app-header__select {
     width: 100%;
-    height: 36px;
-    padding: 0 2.5rem 0 1.5rem;
-    border: none;
+    height: 38px;
+    padding: 0 2.5rem 0 1rem;
+    border: 1px solid #93c5fd;
+    border-radius: 8px;
     background: #fff;
-    font-size: 1.1rem;
-    color: #000;
+    font-size: 1rem;
+    font-weight: 500;
+    color: #1d4ed8;
     cursor: pointer;
     appearance: none;
     -webkit-appearance: none;
+  }
+
+  .app-header__select:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(219, 234, 254, 0.8);
   }
 
   /* 右側の青い ▼ アイコン */
@@ -55,9 +78,47 @@
     width: 20px;
     height: 20px;
     transform: translateY(-50%);
-    background: #3b7dbf;
+    background: #2563eb;
     clip-path: polygon(20% 35%, 80% 35%, 50% 70%);
     pointer-events: none;
+  }
+
+  .app-header__logout {
+    margin: 0;
+  }
+
+  .app-header__logout-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 38px;
+    padding: 0 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .app-header__logout-btn:hover {
+    background: #fff;
+    color: #1d4ed8;
+  }
+
+  @media (max-width: 768px) {
+    .app-header {
+      padding: 0 1rem;
+    }
+    .app-header__menu {
+      width: 170px;
+    }
+    .app-header__logout-text {
+      display: none;
+    }
   }
 </style>
 {% block style %}{% endblock style %}
@@ -65,8 +126,9 @@
 </head>
 <body>
   <header class="app-header">
-  <a class="app-header__title" href="{% url 'manager:rental_list' %}">yom yom</a>
+  <a class="app-header__title" href="{% url 'manager:rental_list' %}"><i class="bi bi-book-half"></i>yom yom</a>
 
+<div class="app-header__actions">
 <div class="app-header__menu">
   {% url 'manager:rental_list' as rental_url %}
   {% url 'manager:book_list' as book_url %}
@@ -87,8 +149,18 @@
     <option value="{{ user_notice_url }}" {% if user_notice_url in request.path %}selected{% endif %}>定期通知管理</option>
   </select>
 </div>
+
+  <form class="app-header__logout" method="post" action="{% url 'manager:logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="app-header__logout-btn" onclick="return confirm('ログアウトしますか？');">
+      <i class="bi bi-box-arrow-right"></i><span class="app-header__logout-text">ログアウト</span>
+    </button>
+  </form>
+</div>
 </header>
 {% block content %}{% endblock content %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+{% block script %}{% endblock script %}
 </body>
 </html>
 

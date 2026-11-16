@@ -9,10 +9,13 @@
   {% bootstrap_css %}
 </head>
 <body>
-  <header class="border-bottom px-5 py-3">
+  <header class="border-bottom px-5 py-3 d-flex align-items-center">
     <a href="" class="fs-5 text-body text-decoration-none">
         yomyom
     </a>
+    {% block header_back %}
+        <a href="{% url 'lender:standby' %}" class="text-body ms-auto">最初の画面にもどる</a>
+    {% endblock %}
   </header>
 
   <main class="container text-center py-4">
