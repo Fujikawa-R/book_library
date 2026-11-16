@@ -5,6 +5,7 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Count
+from django.utils import timezone
 
 from accounts.models import Student, TransactionQR 
 from library.models import Book, Rental 
@@ -163,7 +164,6 @@ def _auth_by_password(request):
     user = authenticate(request, username=student.user.get_username(), password=password)
     return student if user else None
 
-
 def _auth_by_qr(raw):
     """'20261113+トークン' を検証して Student を返す。不正なら None"""
     date_part, sep, token = raw.strip().partition("+")
@@ -176,6 +176,45 @@ def _auth_by_qr(raw):
         return None
     return qr.student
 
+def _register_loans(student, isbns):
+    # 同時操作で在庫が食い違わないよう、対象の本をロックして取得する
+    books = list(Book.objects.select_for_update().filter(isbn__in=isbns))
+    if len(books) != len(isbns):
+        raise ValueError("蔵書に登録されていない本があります")
+
+    lent = dict(
+        Rental.objects.filter(book__in=books, return_date__isnull=True)
+        .values_list("book_id")
+        .annotate(n=Count("id"))
+    )
+    already = set(
+        Rental.objects.filter(student=student, book__in=books, return_date__isnull=True)
+        .values_list("book_id", flat=True)
+    )
+
+    for book in books:
+        if book.is_suspended:
+            raise ValueError(f"「{book.title}」は貸出停止中です")
+        if book.id in already:
+            raise ValueError(f"「{book.title}」はすでに借りています")
+        if lent.get(book.id, 0) >= book.total_copies:
+            raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
+
+    for book in books:
+        Rental.objects.create(student=student, book=book)
+
+def _register_returns(student, isbns):
+    rows = list(
+        Rental.objects.filter(student=student, book__isbn__in=isbns, return_date__isnull=True)
+        .values_list("pk", "book__isbn")
+    )
+    borrowed = {isbn for _, isbn in rows}
+    not_borrowed = [isbn for isbn in isbns if isbn not in borrowed]
+    if not_borrowed:
+        titles = Book.objects.filter(isbn__in=not_borrowed).values_list("title", flat=True)
+        raise ValueError("借りていない本が含まれています：" + "、".join(titles))
+
+    Rental.objects.filter(pk__in=[pk for pk, _ in rows]).update(return_date=timezone.localdate())
 
 @require_POST
 def auth_submit(request, mode):
@@ -184,7 +223,7 @@ def auth_submit(request, mode):
 
     def fail(message, status=400):
         return render(request, "lender/qr_scan.html",
-                      {"mode": mode, "error": message, "tab": tab}, status=status)
+                    {"mode": mode, "error": message, "tab": tab}, status=status)
 
     # 1. 認証
     if qr_raw is not None:
@@ -201,40 +240,14 @@ def auth_submit(request, mode):
     if not isbns:
         return fail("本が選択されていません。最初からやり直してください")
 
-    # 3. 貸出のみ登録（返却は未対応）
-    if mode != "loan":
-        # TODO: 返却処理（Rental.return_date の更新）
-        return redirect(f"{reverse('lender:finish')}?mode={mode}")
-
     try:
         with transaction.atomic():
-            books = list(Book.objects.select_for_update().filter(isbn__in=isbns))
-            if len(books) != len(isbns):
-                raise ValueError("蔵書に登録されていない本があります")
-
-            lent = dict(
-                Rental.objects.filter(book__in=books, return_date__isnull=True)
-                .values_list("book_id")
-                .annotate(n=Count("id"))
-            )
-            already = set(
-                Rental.objects.filter(student=student, book__in=books, return_date__isnull=True)
-                .values_list("book_id", flat=True)
-            )
-
-            for book in books:
-                if book.is_suspended:
-                    raise ValueError(f"「{book.title}」は貸出停止中です")
-                if book.id in already:
-                    raise ValueError(f"「{book.title}」はすでに借りています")
-                if lent.get(book.id, 0) >= book.total_copies:
-                    raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
-
-            for book in books:
-                Rental.objects.create(student=student, book=book)
+            if mode == "loan":
+                _register_loans(student, isbns)
+            else:
+                _register_returns(student, isbns)
     except ValueError as e:
         return fail(str(e))
 
-    # 4. 後始末して完了画面へ
     del request.session[f"selected_books_{mode}"]
     return redirect(f"{reverse('lender:finish')}?mode={mode}")
