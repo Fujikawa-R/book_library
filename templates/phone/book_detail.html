@@ -5,7 +5,7 @@
 {% block title %}図書詳細{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=6">
 {% endblock %}
 
 {% block content %}
@@ -128,17 +128,28 @@
                                   placeholder="本の感想を書いてください">{{ form_comment }}</textarea>
 
                         <span class="data-label">タグ（任意・{{ review_tag_limit }}個まで）</span>
-                        {% if tag_choices %}
-                            <div class="tag-input">
-                                {% for tag in tag_choices %}
-                                    <input type="checkbox" name="tags" value="{{ tag.pk }}" id="tag-{{ tag.pk }}"
-                                           {% if tag.pk|stringformat:"s" in form_tag_ids %}checked{% endif %}>
-                                    <label for="tag-{{ tag.pk }}">#{{ tag.name }}</label>
-                                {% endfor %}
-                            </div>
-                        {% endif %}
+                        <!-- 1. 新規タグ入力 -->
                         <input type="text" name="new_tags" class="new-tag-input" value="{{ form_new_tags }}"
                                placeholder="新しいタグ（「,」や空白で区切る）" aria-label="新しいタグ">
+
+                        {% if tag_choices %}
+                            <!-- 2. タグの絞り込み（送信しないので name なし） -->
+                            <input type="search" class="tag-search-input" id="tag-search"
+                                   placeholder="🔍 タグを検索" aria-label="タグを検索" autocomplete="off">
+
+                            <!-- 3. タグ一覧（範囲が大きいときは折りたたむ） -->
+                            <div class="tag-input is-collapsed" id="tag-list">
+                                {% for tag in tag_choices %}
+                                    <span class="tag-chip" data-name="{{ tag.name|lower }}">
+                                        <input type="checkbox" name="tags" value="{{ tag.pk }}" id="tag-{{ tag.pk }}"
+                                               {% if tag.pk|stringformat:"s" in form_tag_ids %}checked{% endif %}>
+                                        <label for="tag-{{ tag.pk }}">#{{ tag.name }}</label>
+                                    </span>
+                                {% endfor %}
+                            </div>
+                            <p class="tag-search-empty" id="tag-search-empty" hidden>該当するタグがありません</p>
+                            <button type="button" class="tag-toggle-btn" id="tag-toggle" hidden>すべて表示</button>
+                        {% endif %}
 
                         <div class="review-form-actions">
                             <button type="button" class="review-cancel-btn" id="review-edit-cancel">キャンセル</button>
@@ -240,6 +251,64 @@
             form.reset();
             setEditing(false);
         });
+    })();
+
+    // タグの絞り込み検索と、範囲が大きいタグ一覧の折りたたみ
+    (function () {
+        const list = document.getElementById("tag-list");
+        if (!list) return;
+
+        const search = document.getElementById("tag-search");
+        const toggle = document.getElementById("tag-toggle");
+        const empty = document.getElementById("tag-search-empty");
+        const form = document.getElementById("review-form");
+        const chips = Array.from(list.querySelectorAll(".tag-chip"));
+        let expanded = false;
+
+        // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
+        chips.filter(function (c) { return c.querySelector("input").checked; })
+             .reverse()
+             .forEach(function (c) { list.prepend(c); });
+
+        function collapsedHeight() {
+            return parseFloat(getComputedStyle(list).getPropertyValue("--collapsed-height")) || 0;
+        }
+
+        function update() {
+            const q = search.value.trim().toLowerCase();
+            let shown = 0;
+            chips.forEach(function (chip) {
+                const hit = !q || chip.dataset.name.includes(q);
+                chip.hidden = !hit;
+                if (hit) shown++;
+            });
+            empty.hidden = shown > 0;
+
+            // 一度広げて本来の高さを測り、はみ出すときだけ折りたたむ（検索中は全件表示）
+            list.classList.remove("is-collapsed");
+            const overflowing = list.scrollHeight > collapsedHeight() + 1;
+            list.classList.toggle("is-collapsed", !q && !expanded && overflowing);
+
+            toggle.hidden = !!q || !overflowing;
+            toggle.textContent = expanded ? "閉じる" : "すべて表示（" + chips.length + "件）";
+        }
+
+        search.addEventListener("input", update);
+        // 検索欄で Enter を押してもフォームを送信しない
+        search.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") e.preventDefault();
+        });
+        toggle.addEventListener("click", function () {
+            expanded = !expanded;
+            update();
+        });
+        // フォームが表示されたとき（非表示中は高さが測れない）に再計算する
+        new MutationObserver(update).observe(form, { attributes: true, attributeFilter: ["hidden"] });
+        form.addEventListener("reset", function () {
+            setTimeout(function () { search.value = ""; expanded = false; update(); }, 0);
+        });
+
+        update();
     })();
 </script>
 
