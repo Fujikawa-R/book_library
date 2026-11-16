@@ -1,1 +1,180 @@
 {% extends "phone_base.html" %}
+{% load static %}
+
+{% block title %}ISBNスキャン{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/isbn_scan.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<main class="isbn-page">
+    <div class="isbn-container">
+
+        <!-- ヘッダー -->
+        <div class="isbn-header">
+            <a href="{% url 'phone:book_search' %}" class="back-link" aria-label="検索に戻る">‹</a>
+            <h1>ISBNで検索</h1>
+        </div>
+
+        <p class="isbn-lead">
+            本の裏表紙にある <strong>978</strong> から始まるバーコードを枠の中に合わせてください。
+        </p>
+
+        {% if error %}
+        <div class="isbn-message is-error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <!-- カメラ映像 -->
+        <div class="scanner-box">
+            <div id="reader"></div>
+
+            <!-- カメラ起動前 -->
+            <div class="scanner-placeholder" id="scanner-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                </svg>
+                <p>カメラを起動するとスキャンが始まります</p>
+            </div>
+        </div>
+
+        <p class="scan-status" id="scan-status" role="status" aria-live="polite"></p>
+
+        <!-- 操作ボタン -->
+        <button type="button" class="camera-button" id="start-button">
+            カメラを起動
+        </button>
+
+        <button type="button" class="camera-button is-stop" id="stop-button" hidden>
+            カメラを止める
+        </button>
+
+        <a href="{% url 'phone:book_search' %}#isbn" class="typing-link">
+            カメラが使えないときは ISBN を手で入力
+        </a>
+
+    </div>
+</main>
+
+<!-- バーコード読み取りライブラリ（iPhone の Safari でも動く） -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const SCAN_URL = "{% url 'phone:isbn_scan' %}";
+
+        const startButton = document.getElementById("start-button");
+        const stopButton = document.getElementById("stop-button");
+        const placeholder = document.getElementById("scanner-placeholder");
+        const status = document.getElementById("scan-status");
+
+        let scanner = null;
+        let found = false;
+
+        function showStatus(text, isError = false) {
+            status.textContent = text;
+            status.classList.toggle("is-error", isError);
+        }
+
+        function setRunning(running) {
+            startButton.hidden = running;
+            stopButton.hidden = !running;
+            placeholder.hidden = running;
+        }
+
+        // ISBN-13 のチェックデジット確認（読み間違い防止）
+        function isValidIsbn13(code) {
+            if (!/^97[89]\d{10}$/.test(code)) return false;
+            let sum = 0;
+            for (let i = 0; i < 12; i++) {
+                sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+            }
+            return (10 - (sum % 10)) % 10 === Number(code[12]);
+        }
+
+        // 読み取れたとき
+        function onScan(decodedText) {
+            if (found) return;
+
+            const code = decodedText.replace(/\D/g, "");
+
+            // 日本の本の2段目のバーコード（192… 価格コード）は無視する
+            if (!isValidIsbn13(code)) {
+                showStatus("上段の 978 から始まるバーコードを読み取ってください");
+                return;
+            }
+
+            found = true;
+            if (navigator.vibrate) navigator.vibrate(100);
+            showStatus("読み取りました：" + code);
+
+            scanner.stop().catch(() => {}).finally(() => {
+                location.href = SCAN_URL + "?isbn=" + encodeURIComponent(code);
+            });
+        }
+
+        // カメラ起動
+        startButton.addEventListener("click", async function () {
+            if (typeof Html5Qrcode === "undefined") {
+                showStatus("読み取り機能を読み込めませんでした。通信状況を確認してください。", true);
+                return;
+            }
+
+            if (!window.isSecureContext) {
+                showStatus("カメラは https か localhost でのみ使えます。", true);
+                return;
+            }
+
+            scanner = scanner || new Html5Qrcode("reader", {
+                formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
+                verbose: false,
+            });
+
+            startButton.disabled = true;
+            showStatus("カメラを起動しています…");
+
+            try {
+                await scanner.start(
+                    { facingMode: "environment" },   // 背面カメラ
+                    {
+                        fps: 10,
+                        // バーコードは横長なので読み取り枠も横長にする
+                        qrbox: (w, h) => ({
+                            width: Math.floor(w * 0.85),
+                            height: Math.floor(Math.min(h, w) * 0.4),
+                        }),
+                    },
+                    onScan,
+                    () => {}   // 読み取れていないフレームは無視
+                );
+                setRunning(true);
+                showStatus("バーコードを枠に合わせてください");
+            } catch (e) {
+                console.error(e);
+                showStatus("カメラを起動できませんでした。ブラウザのカメラ許可を確認してください。", true);
+            } finally {
+                startButton.disabled = false;
+            }
+        });
+
+        // カメラ停止
+        stopButton.addEventListener("click", async function () {
+            if (scanner && scanner.isScanning) {
+                await scanner.stop().catch(() => {});
+            }
+            setRunning(false);
+            showStatus("");
+        });
+
+        // 画面を離れるときはカメラを止める
+        window.addEventListener("pagehide", function () {
+            if (scanner && scanner.isScanning) scanner.stop().catch(() => {});
+        });
+
+    });
+</script>
+
+{% endblock %}

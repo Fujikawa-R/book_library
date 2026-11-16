@@ -24,8 +24,9 @@
 
                 <input
                     type="search"
+                    id="search-input"
                     name="q"
-                    placeholder="タイトル・著者名で検索"
+                    placeholder="タイトル・著者名・ISBNで検索"
                     value="{{ query }}"
                 >
             </div>
@@ -36,10 +37,10 @@
         </form>
 
         <!-- ISBN検索 -->
-        <button type="button" class="isbn-button">
+        <a href="{% url 'phone:isbn_scan' %}" class="isbn-button">
             <span>▣</span>
             ISBNコードで検索
-        </button>
+        </a>
 
         <!-- 並び替え -->
         <div class="filter-area">
@@ -142,5 +143,15 @@
 
     </div>
 </main>
+
+<script>
+    // スキャン画面の「ISBN を手で入力」から来たとき（#isbn）は検索欄にカーソルを置く
+    // （タイトル・著者名でも探せるよう、キーボードや入力内容は制限しない）
+    document.addEventListener("DOMContentLoaded", function () {
+        if (location.hash !== "#isbn") return;
+
+        document.getElementById("search-input").focus();
+    });
+</script>
 
 {% endblock %}
