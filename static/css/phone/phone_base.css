@@ -13,6 +13,11 @@ body {
     color: #222;
 }
 
+/* リンクの下線は全画面で消す（下線が必要なところだけ個別に付ける） */
+a {
+    text-decoration: none;
+}
+
 /* メインコンテンツ */
 main {
     min-height: 100vh;
