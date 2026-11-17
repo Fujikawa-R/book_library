@@ -239,3 +239,104 @@ class EnsureNoticeClassesTests(TestCase):
         ensure_notice_classes(apps)
         self.assertEqual(NoticeClass.objects.get(code="overdue").id, old_id)
         self.assertEqual(NoticeClass.objects.filter(name="返却期限超過").count(), 1)
+
+
+# ---------------------------------------------------------------------------
+# 定期通知（NoticeClass.target + NoticeDate）
+# ---------------------------------------------------------------------------
+from django.core.exceptions import ValidationError  # noqa: E402
+
+from library.models import NoticeClass, NoticeDate  # noqa: E402
+
+
+@override_settings(SLACK_BOT_TOKEN="xoxb-test")
+@mock.patch("library.notices.slack.send_dm")
+class ScheduledNoticeTests(TestCase):
+    def setUp(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        # 2026年入学・2年制 → 卒業 2028/3/31（2027年の卒業前通知の対象外）
+        self.student = Student.objects.create(user=user, student_no="1", student_name="生徒",
+                                              department=dept, enrollment_year=2026, slack_id="U1")
+        self.rental = Rental.objects.create(
+            student=self.student, book=Book.objects.create(title="本A", isbn="9780000000011"),
+            checkout_date=date(2026, 11, 1), due_date=date(2027, 2, 1))
+        self.notice_class = NoticeClass.objects.create(
+            name="返却のお願い", target=NoticeClass.Target.LENDING,
+            text="{name}さん 借りている本:\n{title}\n一番近い期限 {due_date}（あと{days}日）")
+
+    def add_date(self, **kwargs):
+        return NoticeDate.objects.create(notice_class=self.notice_class, **kwargs)
+
+    def sent_texts(self, send_dm):
+        return [c.args[1] for c in send_dm.call_args_list]
+
+    def test_one_time_notice_to_lending_students(self, send_dm):
+        self.add_date(notice_month=1, notice_day=10)
+        self.assertEqual(notices.send_notices(date(2027, 1, 9)).sent, 0)
+        self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 1)
+        self.assertIn("本A", send_dm.call_args.args[1])
+        self.assertIn("2027/02/01（あと22日）", send_dm.call_args.args[1])
+        self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 0)  # 同じ日に2回は送らない
+        self.assertEqual(notices.send_notices(date(2027, 1, 11)).sent, 0)
+
+    def test_returned_student_not_notified(self, send_dm):
+        self.add_date(notice_month=1, notice_day=10)
+        self.rental.return_date = date(2027, 1, 5)
+        self.rental.save()
+        self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 0)
+
+    def test_interval_across_new_year(self, send_dm):
+        self.add_date(notice_month=12, notice_day=25, interval_days=7, end_month=1, end_day=10)
+        sent_days = [d for d in (date(2026, 12, 24) + timedelta(days=i) for i in range(20))
+                     if notices.send_notices(d).sent]
+        self.assertEqual(sent_days, [date(2026, 12, 25), date(2027, 1, 1), date(2027, 1, 8)])
+
+    def test_graduating_target_excludes_others(self, send_dm):
+        self.notice_class.target = NoticeClass.Target.GRADUATING
+        self.notice_class.save()
+        self.add_date(notice_month=1, notice_day=10)
+        self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 0)  # 卒業は2028年
+        notices.send_notices(date(2028, 1, 10))  # この日は期限超過の通知も送られる
+        self.assertEqual(Notice.objects.filter(notice_class=self.notice_class).count(), 1)
+
+    def test_class_without_target_is_not_scheduled(self, send_dm):
+        self.add_date(notice_month=1, notice_day=10)
+        self.notice_class.target = None
+        self.notice_class.save()
+        self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 0)
+
+    def test_graduation_seed_uses_target(self, send_dm):
+        self.assertEqual(notices.get_notice_class(notices.GRADUATION).target, NoticeClass.Target.GRADUATING)
+
+
+class NoticeDateValidationTests(TestCase):
+    def setUp(self):
+        self.scheduled = NoticeClass.objects.create(name="定期", text="t", target=NoticeClass.Target.LENDING)
+
+    def error_fields(self, **kwargs):
+        kwargs.setdefault("notice_class", self.scheduled)
+        try:
+            NoticeDate(**kwargs).clean()
+        except ValidationError as e:
+            return set(e.message_dict)
+        return set()
+
+    def test_valid(self):
+        self.assertEqual(self.error_fields(notice_month=2, notice_day=29), set())
+        self.assertEqual(self.error_fields(notice_month=12, notice_day=1, interval_days=1,
+                                           end_month=1, end_day=31), set())
+
+    def test_invalid(self):
+        self.assertEqual(self.error_fields(notice_month=2, notice_day=30), {"notice_day"})
+        self.assertEqual(self.error_fields(notice_month=4, notice_day=1, end_month=4), {"end_day"})
+        self.assertEqual(self.error_fields(notice_month=4, notice_day=1, interval_days=0,
+                                           end_month=4, end_day=30), {"interval_days"})
+        self.assertEqual(self.error_fields(notice_month=4, notice_day=1, interval_days=7), {"end_month"})
+        self.assertEqual(self.error_fields(notice_month=4, notice_day=1, end_month=4, end_day=30),
+                         {"interval_days"})
+
+    def test_class_without_target(self):
+        due_soon = notices.get_notice_class(notices.DUE_SOON)
+        self.assertEqual(self.error_fields(notice_class=due_soon, notice_month=4, notice_day=1),
+                         {"notice_class"})

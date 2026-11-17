@@ -26,6 +26,7 @@ NOTICE_CLASSES = [
     {
         "code": "graduation",
         "name": "卒業前の返却",
+        "target": "graduating",  # 定期通知の送り先（NoticeDate の日に送る）
         "text": (
             "{name}さん、図書室からのお知らせです。\n"
             "卒業前に、借りている本の返却をお願いします。\n{title}"
@@ -49,19 +50,25 @@ def ensure_notice_classes(apps, using="default"):
     NoticeClass = apps.get_model("library", "NoticeClass")
     NoticeDate = apps.get_model("library", "NoticeDate")
 
-    # migrate library 0002 のように code 列ができる前まで戻した場合は何もしない
-    if "code" not in {f.name for f in NoticeClass._meta.get_fields()}:
+    # migrate library 0003 のように必要な列ができる前まで戻した場合は何もしない
+    if not {"code", "target"} <= {f.name for f in NoticeClass._meta.get_fields()}:
         return 0
 
     created = 0
     for data in NOTICE_CLASSES:
-        if NoticeClass.objects.using(using).filter(code=data["code"]).exists():
+        existing = NoticeClass.objects.using(using).filter(code=data["code"]).first()
+        if existing:
+            # target 列を追加する前に作られた行には送り先を入れる（入っていれば変えない）
+            if data.get("target") and existing.target is None:
+                existing.target = data["target"]
+                existing.save(using=using, update_fields=["target"])
             continue
         # code 導入前に同じ名前で作られた行があれば、新しく作らずにコードを付ける
         notice_class = NoticeClass.objects.using(using).filter(name=data["name"], code__isnull=True).first()
         if notice_class:
             notice_class.code = data["code"]
-            notice_class.save(using=using, update_fields=["code"])
+            notice_class.target = notice_class.target or data.get("target")
+            notice_class.save(using=using, update_fields=["code", "target"])
         else:
             notice_class = NoticeClass.objects.using(using).create(**data)
             created += 1

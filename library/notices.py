@@ -3,7 +3,9 @@
 通知の種類:
     1. 返却期限前   : 返却期限の DUE_SOON_DAYS 日前になったら1回だけ
     2. 返却期限超過 : 期限の翌日から、返却されるまで OVERDUE_INTERVAL_DAYS 日ごと
-    3. 卒業前の返却 : 今年度卒業する生徒で貸出中の本がある人に、NoticeDate の期間中（初期値 2/1〜3/31）毎日
+    3. 定期通知     : NoticeClass.target（送り先）が入っている種別を、NoticeDate の日に送る。
+                      管理画面で種別と通知日を追加すれば、コードを変えずに増やせる。
+                      「卒業前の返却」（送り先=今年度卒業する生徒、2/1〜3/31 毎日）もこの仕組みで送る。
 
 送信に失敗した通知は is_success=False で記録し、次回の実行で再送する。
 """
@@ -47,20 +49,43 @@ def get_notice_class(code):
         ) from None
 
 
+def _period(nd, today):
+    """today を含みうる NoticeDate の期間 (開始日, 終了日) を返す。日付が作れなければ None。
+
+    12/1〜1/31 のように年をまたぐ期間は、today が開始日より前なら前年の開始日から数える。
+    """
+    def make(year, month, day):
+        try:
+            return date(year, month, day)
+        except ValueError:  # 2/29（うるう年以外）や 2/30 など
+            return None
+
+    if nd.end_month is None:
+        start = make(today.year, nd.notice_month, nd.notice_day)
+        return (start, start) if start else None
+
+    crosses_year = (nd.end_month, nd.end_day) < (nd.notice_month, nd.notice_day)
+    start_year = today.year
+    if crosses_year and (today.month, today.day) < (nd.notice_month, nd.notice_day):
+        start_year -= 1
+    end_year = start_year + 1 if crosses_year else start_year
+    start = make(start_year, nd.notice_month, nd.notice_day)
+    end = make(end_year, nd.end_month, nd.end_day)
+    if end is None and (nd.end_month, nd.end_day) == (2, 29):  # うるう年以外は 2/28 まで
+        end = date(end_year, 2, 28)
+    return (start, end) if start and end else None
+
+
 def is_notice_day(notice_class, today):
     """NoticeDate の設定から、today が通知を送る日かどうかを判定する。"""
     for nd in notice_class.dates.all():
-        try:
-            start = date(today.year, nd.notice_month, nd.notice_day)
-            end = date(today.year, nd.end_month, nd.end_day) if nd.end_month else start
-        except ValueError:  # 2/30 のような存在しない日付
+        period = _period(nd, today)
+        if period is None:
             continue
+        start, end = period
         if not (start <= today <= end):
             continue
-        if nd.interval_days is None:
-            if today == start:
-                return True
-        elif (today - start).days % nd.interval_days == 0:
+        if not nd.interval_days or (today - start).days % nd.interval_days == 0:
             return True
     return False
 
@@ -70,12 +95,6 @@ def _lending_rentals():
         Rental.objects.filter(return_date__isnull=True, is_lost=False, student__user__is_active=True)
         .select_related("student__user", "student__department", "book")
     )
-
-
-def _sent_today(notice_class, rental, today):
-    return Notice.objects.filter(
-        notice_class=notice_class, rental=rental, is_success=True, sent_at__date=today
-    ).exists()
 
 
 def _render(notice_class, **values):
@@ -135,17 +154,36 @@ def find_overdue(today):
     return notice_class, targets
 
 
-def find_graduating(today):
-    """今年度卒業する生徒ごとの貸出中の本。通知日でなければ空。"""
-    notice_class = get_notice_class(GRADUATION)
-    by_student = defaultdict(list)
-    if not is_notice_day(notice_class, today):
-        return notice_class, by_student
-    for rental in _lending_rentals():
-        student = rental.student
-        if student.graduation_date.year == today.year and not _sent_today(notice_class, rental, today):
-            by_student[student].append(rental)
-    return notice_class, by_student
+def _is_target(student, target, today):
+    if target == NoticeClass.Target.LENDING:
+        return True
+    if target == NoticeClass.Target.GRADUATING:
+        return student.graduation_date.year == today.year
+    return False
+
+
+def find_scheduled(today):
+    """今日が通知日の定期通知ごとに、送り先の生徒と貸出中の本の一覧を返す。
+
+    戻り値: [(通知種別, {生徒: [貸出, ...]}), ...]
+    """
+    results = []
+    notice_classes = NoticeClass.objects.filter(target__isnull=False).prefetch_related("dates").order_by("id")
+    for notice_class in notice_classes:
+        if not is_notice_day(notice_class, today):
+            continue
+        # 同じ日に2回は送らない
+        already = set(
+            Notice.objects.filter(notice_class=notice_class, is_success=True, sent_at__date=today)
+            .values_list("rental_id", flat=True)
+        )
+        by_student = defaultdict(list)
+        for rental in _lending_rentals():
+            if rental.id not in already and _is_target(rental.student, notice_class.target, today):
+                by_student[rental.student].append(rental)
+        if by_student:
+            results.append((notice_class, by_student))
+    return results
 
 
 def send_notices(today=None, dry_run=False):
@@ -166,11 +204,17 @@ def send_notices(today=None, dry_run=False):
                        due_date=f"{r.due_date:%Y/%m/%d}", days=(today - r.due_date).days)
         _send(r.student, notice_class, [r], text, result, dry_run, sent_at)
 
-    notice_class, by_student = find_graduating(today)
-    for student, rentals in by_student.items():
-        titles = "\n".join(f"・『{r.book.title}』（期限 {r.due_date:%Y/%m/%d}）" for r in rentals)
-        text = _render(notice_class, name=student.student_name, title=titles,
-                       due_date=f"{student.graduation_date:%Y/%m/%d}", days=(student.graduation_date - today).days)
-        _send(student, notice_class, rentals, text, result, dry_run, sent_at)
+    # 定期通知の {title} は借りている本の一覧。{due_date} {days} は、卒業生向けなら卒業日とその日までの日数、
+    # それ以外は一番近い返却期限とその日までの日数（過ぎていればマイナス）
+    for notice_class, by_student in find_scheduled(today):
+        for student, rentals in by_student.items():
+            titles = "\n".join(f"・『{r.book.title}』（期限 {r.due_date:%Y/%m/%d}）" for r in rentals)
+            if notice_class.target == NoticeClass.Target.GRADUATING:
+                deadline = student.graduation_date
+            else:
+                deadline = min(r.due_date for r in rentals)
+            text = _render(notice_class, name=student.student_name, title=titles,
+                           due_date=f"{deadline:%Y/%m/%d}", days=(deadline - today).days)
+            _send(student, notice_class, rentals, text, result, dry_run, sent_at)
 
     return result
