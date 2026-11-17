@@ -7,11 +7,11 @@ from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 from accounts.models import User
-from library.models import Book, Rental, Review, Tag
+from library.models import Book, Rental, Report, ReportClass, Review, Tag
 from accounts.models import Student, Department, TransactionQR
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
 from lender.views import normalize_isbn
@@ -379,6 +379,10 @@ def book_detail(request, isbn):
         'book': book,
         'can_review': author is not None,
         'can_report': student is not None,  # 通報は生徒のみ（Report.student が必須のため）
+        # 自分が通報済みの口コミは「通報済み」と表示する
+        'reported_review_ids': set(
+            Report.objects.filter(student=student, review__book=book).values_list("review_id", flat=True)
+        ) if student is not None else set(),
         'my_review': my_review if my_review and my_review.is_active else None,
         'reviews': other_reviews,
         'error': error,
@@ -502,8 +506,67 @@ def review_update(request, isbn):
     return redirect("phone:book_detail", isbn=isbn)
 
 
+REPORT_COMMENT_MAX_LENGTH = 500
+
+
+@login_required
 def review_report(request, review_id):
-    return render(request, "phone/review_report.html", {"review_id": review_id})
+    """口コミの通報。生徒だけが通報でき、同じ口コミは1人1回まで（Report の一意制約）。"""
+    review = get_object_or_404(
+        Review.objects.select_related("book", "student").prefetch_related("tags"),
+        pk=review_id,
+        is_active=True,
+    )
+
+    # Report.student が必須なので、通報できるのは生徒だけ
+    student = Student.objects.filter(user=request.user).first()
+    if student is None:
+        raise Http404("通報は生徒のみ利用できます。")
+
+    report_classes = ReportClass.objects.order_by("id")
+    already_reported = Report.objects.filter(student=student, review=review).exists()
+    is_own_review = review.student_id == student.id
+
+    error = None
+    form_class_id = ""
+    form_comment = ""
+
+    if request.method == "POST" and not already_reported and not is_own_review:
+        form_class_id = request.POST.get("report_class", "")
+        form_comment = request.POST.get("comment", "").strip()
+
+        report_class = (
+            report_classes.filter(pk=form_class_id).first() if form_class_id.isdigit() else None
+        )
+
+        if report_class is None:
+            error = "通報の理由を選択してください。"
+        elif len(form_comment) > REPORT_COMMENT_MAX_LENGTH:
+            error = f"詳細は{REPORT_COMMENT_MAX_LENGTH}文字以内で入力してください。"
+        else:
+            try:
+                Report.objects.create(
+                    student=student,
+                    review=review,
+                    report_class=report_class,
+                    comment=form_comment,
+                )
+            except IntegrityError:
+                # 二重送信などで同時に保存されたとき
+                pass
+            return redirect(f"{reverse('phone:review_report', args=[review.id])}?done=1")
+
+    return render(request, "phone/review_report.html", {
+        "review": review,
+        "report_classes": report_classes,
+        "already_reported": already_reported,
+        "is_own_review": is_own_review,
+        "done": request.GET.get("done") == "1" and already_reported,
+        "error": error,
+        "form_class_id": form_class_id,
+        "form_comment": form_comment,
+        "comment_max_length": REPORT_COMMENT_MAX_LENGTH,
+    })
 
 
 def find_book_by_isbn(raw):

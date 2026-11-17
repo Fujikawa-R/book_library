@@ -95,6 +95,14 @@
             return (10 - (sum % 10)) % 10 === Number(code[12]);
         }
 
+        // 読み取り枠（四隅の線）の色を変える。ライブラリが持っている枠の要素を直接塗る
+        const FRAME_ERROR_COLOR = "#ef4444";
+        function setFrameColor(color) {
+            (scanner && scanner.borderShaders || []).forEach(el => {
+                el.style.backgroundColor = color;
+            });
+        }
+
         // 読み取れたとき
         function onScan(decodedText) {
             if (found) return;
@@ -103,7 +111,9 @@
 
             // 日本の本の2段目のバーコード（192… 価格コード）は無視する
             if (!isValidIsbn13(code)) {
-                showStatus("上段の 978 から始まるバーコードを読み取ってください");
+                showStatus("ISBNではありません。上段の 978 から始まるバーコードを読み取ってください", true);
+                // ライブラリはこの関数のあとに枠を緑にするので、その後で赤に塗り替える
+                queueMicrotask(() => setFrameColor(FRAME_ERROR_COLOR));
                 return;
             }
 

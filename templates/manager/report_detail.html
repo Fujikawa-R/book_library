@@ -1,1 +1,223 @@
 {% extends "manager_base.html" %}
+
+{% block title %}通報詳細{% endblock title %}
+
+{% block style %}
+<style>
+    body {
+        background-color: #ffffff;
+    }
+
+    .page-container {
+        max-width: 800px;
+        margin: 40px auto;
+        padding: 0 15px;
+    }
+
+    .page-title {
+        font-weight: 700;
+        font-size: 1.5rem;
+    }
+
+    /* 通報内容の表 */
+    .report-table {
+        table-layout: fixed;
+        margin-bottom: 0;
+    }
+
+    .report-table th,
+    .report-table td {
+        padding: 1rem;
+        vertical-align: middle;
+        text-align: center;
+        word-break: break-word;
+    }
+
+    .report-table th {
+        width: 34%;
+        font-weight: 500;
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    .report-table .row-tall td {
+        height: 7rem;
+    }
+
+    /* レビュー内容 */
+    .review-cell {
+        text-align: left !important;
+    }
+
+    .review-stars {
+        font-size: 1.4rem;
+        letter-spacing: 2px;
+        line-height: 1;
+    }
+
+    .review-stars .on  { color: #facc15; }
+    .review-stars .off { color: #d1d5db; }
+
+    .review-date {
+        padding: .2rem .5rem;
+        border: 1px solid var(--bs-border-color);
+        font-size: .75rem;
+        white-space: nowrap;
+    }
+
+    .review-comment {
+        min-height: 5rem;
+        padding: 1rem;
+        border: 1px solid var(--bs-border-color);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+    }
+
+    /* 下の操作ボタン */
+    .report-actions .btn {
+        min-width: 8rem;
+    }
+
+    .btn-unseen {
+        background-color: #22c55e;
+        border-color: #22c55e;
+        color: #fff;
+    }
+
+    .btn-unseen:hover {
+        background-color: #16a34a;
+        border-color: #16a34a;
+        color: #fff;
+    }
+
+    .btn-seen {
+        background-color: #d9d9d9;
+        border-color: #d9d9d9;
+        color: #212529;
+    }
+
+    .btn-seen:hover {
+        background-color: #c4c4c4;
+        border-color: #c4c4c4;
+    }
+
+    /* 今の状態のボタンは押せない見た目にする */
+    .report-actions .is-current {
+        opacity: .45;
+        pointer-events: none;
+    }
+</style>
+{% endblock style %}
+
+
+{% block content %}
+<div class="page-container">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="page-title mb-0">
+            <i class="bi bi-flag me-2"></i>通報詳細
+            {% if report.is_seen %}
+                <span class="badge text-bg-secondary fs-6 align-middle">既読</span>
+            {% else %}
+                <span class="badge text-bg-danger fs-6 align-middle">未読</span>
+            {% endif %}
+        </h1>
+        <a href="{% url 'manager:report_list' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+        </a>
+    </div>
+
+    {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %}" role="alert">
+            {{ message }}
+        </div>
+    {% endfor %}
+
+    <table class="table table-bordered report-table">
+        <tbody>
+            <tr>
+                <th scope="row">通報者</th>
+                <td>
+                    {{ report.student.student_no }}　{{ report.student.grade }}年　{{ report.student.department }}　{{ report.student.student_name }}
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">口コミ投稿者</th>
+                <td>
+                    {% if review.student %}
+                        {{ review.student.student_no }}　{{ review.student.grade }}年　{{ review.student.department }}　{{ review.student.student_name }}
+                    {% else %}
+                        管理者（{{ review.admin_user.email }}）
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">通報分類</th>
+                <td>{{ report.report_class.name }}</td>
+            </tr>
+            <tr class="row-tall">
+                <th scope="row">詳細</th>
+                <td>{{ report.comment|default:"（なし）"|linebreaksbr }}</td>
+            </tr>
+            <tr>
+                <th scope="row">通報日</th>
+                <td>{{ report.reported_at|date:"Y年n月j日" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">書名・著者</th>
+                <td>
+                    {{ review.book.title }}
+                    {% if review.book.author %}<span class="text-body-secondary">（{{ review.book.author }}）</span>{% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">レビュー内容</th>
+                <td class="review-cell">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                        <span class="review-stars" aria-label="評価 {{ review.point }}/5">
+                            {% for i in star_range %}<span class="{% if i <= review.point %}on{% else %}off{% endif %}">★</span>{% endfor %}
+                        </span>
+                        <span class="review-date">作成日：{{ review.created_at|date:"Y年n月j日" }}</span>
+                    </div>
+
+                    <div class="review-comment">
+                        {{ review.comment|default:"（コメントなし）"|linebreaksbr }}
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        {% if not review.is_active %}
+                            <span class="badge text-bg-secondary">削除済み</span>
+                        {% else %}
+                            <span></span>
+                        {% endif %}
+                        <a href="{% url 'manager:book_detail' isbn=review.book.isbn %}" class="btn btn-sm btn-light border">詳細へ</a>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- 操作ボタン -->
+    <div class="report-actions d-flex justify-content-center gap-4 mt-4">
+        <form method="post" action="{% url 'manager:report_set_seen' report_id=report.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="seen" value="0">
+            <button type="submit" class="btn btn-unseen {% if not report.is_seen %}is-current{% endif %}">未読</button>
+        </form>
+
+        <form method="post" action="{% url 'manager:report_set_seen' report_id=report.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="seen" value="1">
+            <button type="submit" class="btn btn-seen {% if report.is_seen %}is-current{% endif %}">既読</button>
+        </form>
+
+        <form method="post" action="{% url 'manager:report_delete_review' report_id=report.id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger" {% if not review.is_active %}disabled{% endif %}
+                    onclick="return confirm('この口コミを削除します。生徒の画面からも見えなくなります。よろしいですか？');">削除</button>
+        </form>
+    </div>
+
+</div>
+{% endblock content %}

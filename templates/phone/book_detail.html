@@ -202,7 +202,11 @@
                         <div class="review-bottom">
                             <span class="review-date">{{ review.updated_at|date:"Y/m/d" }}</span>
                             {% if can_report %}
-                                <a href="{% url 'phone:review_report' review.id %}" class="review-report-link">通報</a>
+                                {% if review.id in reported_review_ids %}
+                                    <span class="review-report-link is-reported">通報済み</span>
+                                {% else %}
+                                    <a href="{% url 'phone:review_report' review.id %}" class="review-report-link">通報</a>
+                                {% endif %}
                             {% endif %}
                         </div>
 

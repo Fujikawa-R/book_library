@@ -1,1 +1,106 @@
 {% extends "phone_base.html" %}
+{% load static %}
+
+{% block title %}口コミの通報{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/review_report.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<main class="report-page">
+    <div class="report-container">
+
+        <!-- ヘッダー -->
+        <div class="report-header">
+            <a href="{% url 'phone:book_detail' review.book.isbn %}" class="back-link" aria-label="図書詳細に戻る">‹</a>
+            <h1>口コミの通報</h1>
+        </div>
+
+        <!-- 通報する口コミ -->
+        <section class="target-review">
+            <p class="target-book">『{{ review.book.title }}』の口コミ</p>
+
+            <div class="target-top">
+                <span class="target-name">
+                    {% if review.student %}{{ review.student.student_name }}{% else %}先生{% endif %}
+                </span>
+                <span class="target-point">★ {{ review.point }}/5</span>
+            </div>
+
+            {% if review.comment %}
+            <p class="target-comment">{{ review.comment|linebreaksbr }}</p>
+            {% endif %}
+
+            {% if review.tags.all %}
+            <div class="target-tags">
+                {% for tag in review.tags.all %}
+                <span class="target-tag">#{{ tag.name }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </section>
+
+        {% if done %}
+        <!-- 通報完了 -->
+        <div class="report-done">
+            <div class="done-icon" aria-hidden="true">✓</div>
+            <h2>通報しました</h2>
+            <p>ご協力ありがとうございます。<br>管理者が内容を確認します。</p>
+            <a href="{% url 'phone:book_detail' review.book.isbn %}" class="report-button">図書詳細に戻る</a>
+        </div>
+
+        {% elif already_reported %}
+        <div class="report-message is-info">この口コミはすでに通報済みです。</div>
+        <a href="{% url 'phone:book_detail' review.book.isbn %}" class="report-button is-sub">図書詳細に戻る</a>
+
+        {% elif is_own_review %}
+        <div class="report-message is-info">自分の口コミは通報できません。</div>
+        <a href="{% url 'phone:book_detail' review.book.isbn %}" class="report-button is-sub">図書詳細に戻る</a>
+
+        {% else %}
+        <!-- 通報フォーム -->
+        {% if error %}
+        <div class="report-message is-error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" class="report-form" id="report-form">
+            {% csrf_token %}
+
+            <fieldset class="reason-group">
+                <legend>通報の理由</legend>
+
+                {% for report_class in report_classes %}
+                <label class="reason-item">
+                    <input type="radio" name="report_class" value="{{ report_class.id }}"
+                        {% if form_class_id == report_class.id|stringformat:"d" %}checked{% endif %} required>
+                    <span>{{ report_class.name }}</span>
+                </label>
+                {% endfor %}
+            </fieldset>
+
+            <div class="comment-group">
+                <label for="comment">詳細（任意）</label>
+                <textarea id="comment" name="comment" rows="4" maxlength="{{ comment_max_length }}"
+                    placeholder="気になった点があれば入力してください">{{ form_comment }}</textarea>
+            </div>
+
+            <button type="submit" class="report-button is-danger" id="report-submit">通報する</button>
+            <a href="{% url 'phone:book_detail' review.book.isbn %}" class="report-cancel">キャンセル</a>
+        </form>
+
+        <script>
+            // 二重送信を防ぐ
+            document.getElementById("report-form").addEventListener("submit", function () {
+                const button = document.getElementById("report-submit");
+                button.disabled = true;
+                button.textContent = "送信中…";
+            });
+        </script>
+        {% endif %}
+
+    </div>
+</main>
+
+{% endblock %}
