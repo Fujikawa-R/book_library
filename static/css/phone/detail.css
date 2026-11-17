@@ -281,6 +281,11 @@
     color: #94a3b8;
     text-decoration: underline;
 }
+/* 通報済み（押せない） */
+.review-report-link.is-reported {
+    text-decoration: none;
+    color: #cbd5e1;
+}
 
 /* エラー */
 .review-error {
