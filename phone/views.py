@@ -5,10 +5,10 @@ from django.db.models import Q, Avg
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from accounts.models import User
 from library.models import Book, Rental, Report, ReportClass, Review, Tag
@@ -276,12 +276,9 @@ TAG_NAME_MAX_LENGTH = Tag._meta.get_field("name").max_length
 
 @login_required
 def book_detail(request, isbn):
-    """図書詳細。自分の口コミの投稿・編集・削除もこの画面で行う（POST）。"""
-    book = get_object_or_404(
-        Book,
-        isbn=isbn,
-        is_suspended=False
-    )
+    """図書詳細。自分の口コミの投稿・編集・削除もこの画面で行う（POST）。
+    貸出停止中の本も、マイページの貸出履歴などから開けるように表示する（画面に「貸出停止中」と出す）。"""
+    book = get_object_or_404(Book, isbn=isbn)
 
     # 生徒は生徒として、管理者は無条件で口コミを書ける。それ以外（貸借PCなど）は閲覧のみ
     student = Student.objects.filter(user=request.user).first()
@@ -595,3 +592,18 @@ def isbn_scan(request):
 def isbn_typing(request):
     """ISBNの手入力は図書検索の検索欄で行うので、検索画面へ戻す。"""
     return redirect(reverse("phone:book_search") + "#isbn")
+
+
+class PhonePasswordResetView(PasswordResetView):
+    """パスワード再設定メールの送信。
+    登録されていないメールアドレスでも同じ「送信しました」画面を出す（登録の有無を外に漏らさないため）。"""
+    template_name = "registration/phone_password_reset_form.html"
+    email_template_name = "registration/phone_password_reset_email.txt"
+    subject_template_name = "registration/phone_password_reset_subject.txt"
+    success_url = reverse_lazy("phone:password_reset_done")
+
+
+class PhonePasswordResetConfirmView(PasswordResetConfirmView):
+    """メールのURLから開く、新しいパスワードの入力画面。"""
+    template_name = "registration/phone_password_reset_confirm.html"
+    success_url = reverse_lazy("phone:password_reset_complete")
