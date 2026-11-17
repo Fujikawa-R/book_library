@@ -3,10 +3,10 @@
 {% block title %}ISBN手動入力{% endblock %}
 
 {% block content %}
-<h1 class="h3 mb-3">{{ page_title }}</h1>
-<h5 class="h5 mb-3">ISBNを手動入力またはリーダーにスキャンしてください</h5>
+<h1 class="h2 my-5">{{ page_title }}</h1>
+<h5 class="h5 my-4">ISBNを手動入力またはリーダーにスキャンしてください</h5>
 
-<form id="isbn_form" class="d-flex gap-2 mx-auto" style="max-width: 640px;">
+<form id="isbn_form" class="d-flex gap-2 mx-auto mb-3" style="max-width: 640px;">
   {% csrf_token %}
   <input id="isbn_input" type="text" class="form-control" autocomplete="off" autofocus
         placeholder="ISBN(10桁または13桁。ハイフンは省略可)">
@@ -24,9 +24,6 @@
 <div class="d-flex justify-content-center gap-3 mt-3">
   <button id="user_auth" type="button" class="btn btn-primary col-6" disabled>確定</button>
 </div>
-<footer style="font-size:12px; margin-top:24px;">
-  書誌情報は、OpenBD、国立国会図書館サーチ(NDLサーチ)のAPI、Google Books APIを利用して取得しています。
-</footer>
 {% endblock %}
 
 {% block extra_js %}
@@ -118,6 +115,13 @@ async function addBook(raw) {
     input.focus();
   }
 }
+
+// ボタンなど操作可能な要素以外へフォーカスが移ったときは、リーダー入力を受けるため入力欄に戻す
+input.addEventListener("blur", (e) => {
+  if (!e.relatedTarget) {
+    setTimeout(() => input.focus(), 0);
+  }
+});
 
 // Enterキーでも、「追加」ボタンでも、同じ処理
 document.getElementById("isbn_form").onsubmit = (e) => {
