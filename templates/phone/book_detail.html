@@ -21,6 +21,10 @@
                 <!-- 書籍情報 -->
                 <div class="book-data">
 
+                    {% if book.is_suspended %}
+                    <div class="suspended-badge" role="status">貸出停止中</div>
+                    {% endif %}
+
                     <div class="book-data-item">
                         <span class="data-label">タイトル</span>
                         <span class="data-value">

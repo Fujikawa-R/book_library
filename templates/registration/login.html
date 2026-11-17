@@ -8,6 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>yom yom | ログイン</title>
     <link rel="stylesheet" href="{% static 'css/phone/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phone/password_reset.css' %}">
 </head>
 <body>
 
@@ -70,6 +71,8 @@
                             required
                         >
                     </div>
+
+                    <a href="{% url 'phone:password_reset' %}" class="forgot-link">パスワードを忘れた方</a>
 
                     <button type="submit" class="login-button">
                         ログイン

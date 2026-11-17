@@ -1,0 +1,30 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>yom yom | {% block title %}{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phone/password_reset.css' %}">
+</head>
+<body>
+
+<main class="login-page">
+    <div class="login-container">
+
+        <div class="login-header">
+            <h1>yom yom</h1>
+            <p>図書管理システム</p>
+        </div>
+
+        <div class="login-card">
+            {% block card %}{% endblock %}
+        </div>
+
+    </div>
+</main>
+
+</body>
+</html>
