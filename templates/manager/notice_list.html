@@ -17,6 +17,13 @@
   }
   .legend { background: #fff; }
   .legend .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+    .notice-row { flex-wrap: wrap; }
+  .notice-main { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+  .notice-title {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .notice-side { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
 </style>
 {% endblock style %}
 
@@ -26,12 +33,10 @@
 
   {# 操作行 #}
   <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.number }}"
-       class="btn btn-secondary btn-sm">更新</a>
+    <a href="?{{ q_refresh }}" class="btn btn-secondary btn-sm">更新</a>
 
     {% if page_obj.has_previous %}
-    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.previous_page_number }}"
-       class="btn btn-secondary btn-sm">前へ</a>
+    <a href="?{{ q_prev }}" class="btn btn-secondary btn-sm">前へ</a>
     {% else %}
     <button type="button" class="btn btn-secondary btn-sm" disabled>前へ</button>
     {% endif %}
@@ -39,20 +44,52 @@
     <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
 
     {% if page_obj.has_next %}
-    <a href="?{% if only_rental %}filter=rental&{% endif %}order={{ order }}&page={{ page_obj.next_page_number }}"
-       class="btn btn-secondary btn-sm">次へ</a>
+    <a href="?{{ q_next }}" class="btn btn-secondary btn-sm">次へ</a>
     {% else %}
     <button type="button" class="btn btn-secondary btn-sm" disabled>次へ</button>
     {% endif %}
 
-    <div class="ms-auto">
-      {% if only_rental %}
-      <a href="?order={{ order }}" class="btn btn-primary btn-sm">貸出のみ表示：ON</a>
-      {% else %}
-      <a href="?filter=rental&order={{ order }}" class="btn btn-secondary btn-sm">貸出のみ表示</a>
-      {% endif %}
+    <div class="ms-auto d-flex gap-2">
+      <a href="?{{ q_unread }}"
+         class="btn btn-sm {% if only_unread %}btn-primary{% else %}btn-secondary{% endif %}">未読のみ表示{% if only_unread %}：ON{% endif %}</a>
+      <a href="?{{ q_rental }}"
+         class="btn btn-sm {% if only_rental %}btn-primary{% else %}btn-secondary{% endif %}">貸出のみ表示{% if only_rental %}：ON{% endif %}</a>
     </div>
   </div>
+
+  {# 日付検索 #}
+  <form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    {% if only_rental %}<input type="hidden" name="filter" value="rental">{% endif %}
+    {% if only_unread %}<input type="hidden" name="unread" value="1">{% endif %}
+    <input type="hidden" name="order" value="{{ order }}">
+    <label class="small mb-0" for="date-from">期間</label>
+    <input type="date" id="date-from" name="from" value="{{ date_from }}" class="form-control form-control-sm w-auto">
+    <span>〜</span>
+    <input type="date" id="date-to" name="to" value="{{ date_to }}" class="form-control form-control-sm w-auto">
+    <button type="submit" class="btn btn-secondary btn-sm">検索</button>
+    {% if date_from or date_to %}
+    <a href="?{% if only_rental %}filter=rental&{% endif %}{% if only_unread %}unread=1&{% endif %}order={{ order }}"
+       class="btn btn-outline-secondary btn-sm">日付をクリア</a>
+    {% endif %}
+  </form>
+
+  {# 期限切れ #}
+  {% if overdue_rentals %}
+  <div class="alert alert-danger py-2 mb-3">
+    <div class="fw-bold mb-1">
+      <i class="bi bi-exclamation-circle-fill"></i>
+      期限切れの貸出が {{ overdue_rentals|length }} 件あります
+    </div>
+    <ul class="mb-0 small">
+      {% for r in overdue_rentals %}
+      <li>
+        「{{ r.book.title }}」{{ r.student.student_name }}
+        （返却期限 {{ r.due_date|date:"Y/n/j" }}）
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
 
   {# 凡例 #}
   <div class="legend d-inline-flex align-items-center gap-4 rounded px-3 py-2 mb-2 small">
@@ -67,13 +104,8 @@
   {# 一覧 #}
   <div class="notice-panel rounded p-3">
     <div class="mb-2">
-      {% if order == "old" %}
-      <a href="?{% if only_rental %}filter=rental&{% endif %}order=new"
-         class="btn btn-light btn-sm">古い順 ↑</a>
-      {% else %}
-      <a href="?{% if only_rental %}filter=rental&{% endif %}order=old"
-         class="btn btn-light btn-sm">新着順 ↓</a>
-      {% endif %}
+      <a href="?{{ q_order }}" class="btn btn-light btn-sm">
+        {% if order == "old" %}古い順 ↑{% else %}新着順 ↓{% endif %}</a>
     </div>
 
     <div class="d-grid gap-2">
@@ -85,8 +117,10 @@
           <span class="fw-bold">{{ n.notice_class.name }}</span>
           「{{ n.rental.book.title }}」
           <small class="text-muted">{{ n.student.student_name }}</small>
+          <div class="small text-body-secondary">
+            貸出日 {{ n.rental.checkout_date|date:"Y/n/j" }}　返却期限 {{ n.rental.due_date|date:"Y/n/j" }}
+          </div>
         </div>
-        <small class="text-nowrap">{{ n.created_at|date:"Y n/j" }}</small>
         {% if not n.is_seen %}
         <form method="post" action="{% url 'manager:notice_mark_seen' n.pk %}" class="m-0 seen-form">
           {% csrf_token %}
