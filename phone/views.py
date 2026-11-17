@@ -5,6 +5,11 @@ from django.db.models import Q, Avg
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -609,16 +614,84 @@ def isbn_typing(request):
     return redirect(reverse("phone:book_search") + "#isbn")
 
 
+# パスワード再設定URLの送信回数の制限（いたずらで大量に送られないように）
+RESET_EMAIL_LIMIT = 3           # 同じアカウント（メールアドレス）へは5分に3回まで
+RESET_EMAIL_WINDOW = 5 * 60     # （秒）
+RESET_IP_LIMIT = 10             # 同じ端末（IPアドレス）からは1時間に10回まで
+RESET_IP_WINDOW = 60 * 60
+
+
+def build_password_reset_url(request, user):
+    """パスワード再設定用のURLを作る（例: http://ドメイン/phone/password-reset/MQ/xxxx-xxxx/）。
+    - uidb64: ユーザーIDを URL で使える形にしたもの
+    - token : そのユーザー専用の使い捨て合言葉。パスワードを変えるかログインすると無効になり、
+              PASSWORD_RESET_TIMEOUT（24時間）を過ぎても無効になる"""
+    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    path = reverse("phone:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    return request.build_absolute_uri(path)
+
+
+def build_password_reset_message(student, url):
+    """Slackに送る本文。"""
+    return (
+        f"{student.student_name} さん\n"
+        "yom yom（図書管理システム）でパスワード再設定のリクエストを受け付けました。\n"
+        "以下のURLを開いて、新しいパスワードを設定してください。\n\n"
+        f"{url}\n\n"
+        "※ URLの有効期限は24時間で、一度だけ使えます。\n"
+        "※ 心当たりがない場合は、このメッセージは無視してください。パスワードは変わりません。"
+    )
+
+
+def send_password_reset_to_slack(slack_id, text):
+    """slack_id の人に text をDMで送る。送れたら True。
+    TODO: Slackボットでの送信をここに書く（Notice の送信処理と共通にしてもよい）"""
+    if settings.DEBUG:
+        # Slack送信ができるまでの確認用。runserver の画面にURLを表示する（本番では出さない）
+        print(f"[パスワード再設定] Slack ID: {slack_id}\n{text}")
+    return False
+
+
 class PhonePasswordResetView(PasswordResetView):
-    """パスワード再設定メールの送信。
-    登録されていないメールアドレスでも同じ「送信しました」画面を出す（登録の有無を外に漏らさないため）。"""
+    """パスワード再設定URLを、登録されている Slack ID 宛てに送る。
+    登録されていないメールアドレスや、Slack ID が未登録でも同じ「送信しました」画面を出す
+    （登録の有無を外に漏らさないため）。送りすぎのときも、同じ画面を出して送信だけしない。"""
     template_name = "registration/phone_password_reset_form.html"
-    email_template_name = "registration/phone_password_reset_email.txt"
-    subject_template_name = "registration/phone_password_reset_subject.txt"
     success_url = reverse_lazy("phone:password_reset_done")
+
+    def form_valid(self, form):
+        email = form.cleaned_data["email"].strip().lower()
+        ip = self.request.META.get("REMOTE_ADDR", "")
+
+        # 同じ端末から短時間に何度も送ろうとしている
+        ip_key = f"pw_reset_ip:{ip}"
+        cache.add(ip_key, 0, RESET_IP_WINDOW)
+        if cache.incr(ip_key) > RESET_IP_LIMIT:
+            return redirect(self.success_url)
+
+        # 同じメールアドレスに短時間に何度も送ろうとしている
+        email_key = f"pw_reset_email:{email}"
+        cache.add(email_key, 0, RESET_EMAIL_WINDOW)  # add は「まだ無いときだけ」登録する
+        if cache.incr(email_key) > RESET_EMAIL_LIMIT:
+            return redirect(self.success_url)
+
+        # get_users: そのメールアドレスの有効なユーザー（パスワード設定済み）だけを返す
+        for user in form.get_users(email):
+            student = Student.objects.filter(user=user).first()
+            if student is None or not student.slack_id:
+                # 管理者や Slack ID 未登録の人には送れない
+                if settings.DEBUG:
+                    reason = "生徒ではない（管理者）" if student is None else "Slack ID が未登録"
+                    print(f"[パスワード再設定] 送信しませんでした: {reason}")
+                continue
+            url = build_password_reset_url(self.request, user)
+            send_password_reset_to_slack(student.slack_id, build_password_reset_message(student, url))
+
+        return redirect(self.success_url)
 
 
 class PhonePasswordResetConfirmView(PasswordResetConfirmView):
-    """メールのURLから開く、新しいパスワードの入力画面。"""
+    """SlackのURLから開く、新しいパスワードの入力画面。"""
     template_name = "registration/phone_password_reset_confirm.html"
     success_url = reverse_lazy("phone:password_reset_complete")

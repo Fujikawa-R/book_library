@@ -22,7 +22,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-+l#=sf1ws6fn-1&ru=58df(!*g3$=6gsd_$dt^ac#r-&@@y36+'
+# .env（git には入れない）の SECRET_KEY を使う。
+# .env がないときの値は開発用。公開しているキーなので、本番では必ず .env か環境変数で設定すること
+from decouple import config  # noqa: E402
+
+SECRET_KEY = config("SECRET_KEY", default="") or "django-insecure-dev-only-do-not-use-in-production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -144,21 +148,5 @@ STATICFILES_DIRS = [
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
-# メール送信（パスワード再設定など）
-# 環境変数 EMAIL_HOST を設定すると SMTP で実際に送信する。未設定なら送信せずコンソール（runserver の画面）に表示する
-import os  # noqa: E402
-
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-if EMAIL_HOST:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "yom yom <noreply@yomyom.local>")
-
-# パスワード再設定メールのURLの有効期限（秒）。24時間
+# パスワード再設定URL（Slackで送る）の有効期限（秒）。24時間
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
