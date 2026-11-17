@@ -606,6 +606,14 @@ def notice_list(request):
         "order": order,
     })
 
+@require_POST
+def notice_mark_seen(request, notice_id):
+    AdminNotice.objects.filter(pk=notice_id).update(is_seen=True)
+    next_url = request.POST.get("next", "")
+    if not next_url.startswith("/manager/notices/"):
+        next_url = "/manager/notices/"
+    return redirect(next_url)
+
 
 @admin_required
 def user_notice_list(request):

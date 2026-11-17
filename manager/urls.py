@@ -32,6 +32,7 @@ urlpatterns = [
     path("reports/<int:report_id>/delete-review/", views.report_delete_review, name="report_delete_review"),
     # 通知
     path("notices/", views.notice_list, name="notice_list"),
+    path("notices/<int:notice_id>/seen/", views.notice_mark_seen, name="notice_mark_seen"),
     path("user-notices/", views.user_notice_list, name="user_notice_list"),
     path("user-notices/texts/", views.user_notice_text_list, name="user_notice_text_list"),
 ]
