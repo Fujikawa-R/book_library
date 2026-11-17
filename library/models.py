@@ -1,6 +1,7 @@
 import calendar
 from datetime import date
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
@@ -226,8 +227,25 @@ class Report(models.Model):
 
 class NoticeClass(models.Model):
     """通知の種別と通知文のテンプレート（マスタ）。"""
+
+    class Code(models.TextChoices):
+        """プログラムから種別を探すための固定コード。name は画面表示用なので自由に変えてよい。"""
+        DUE_SOON = "due_soon", "返却期限前"
+        OVERDUE = "overdue", "返却期限超過"
+        GRADUATION = "graduation", "卒業前の返却"
+
+    class Target(models.TextChoices):
+        """定期通知（NoticeDate の日に送る通知）の送り先。"""
+        LENDING = "lending", "本を借りている生徒"
+        GRADUATING = "graduating", "今年度卒業する、本を借りている生徒"
+
+    code = models.CharField(
+        "コード", max_length=30, choices=Code.choices, unique=True, null=True, blank=True
+    )  # プログラムが使わない種別は空でよい
     name = models.CharField("通知種別", max_length=50)
     text = models.TextField("通知文")
+    # 送り先を入れると、NoticeDate の日に定期通知として送る。空なら定期通知にしない（期限前・期限超過など）
+    target = models.CharField("定期通知の送り先", max_length=20, choices=Target.choices, null=True, blank=True)
 
     def __str__(self):
         return self.name
@@ -268,6 +286,37 @@ class NoticeDate(models.Model):
 
     def __str__(self):
         return f"{self.notice_class} {self.notice_month}/{self.notice_day}"
+
+    def clean(self):
+        """管理画面などのフォームで保存するときの入力チェック。"""
+        errors = {}
+        # 2/29 も設定できるよう、うるう年で日付が存在するか確かめる
+        if self.notice_month and self.notice_day and not _is_valid_month_day(self.notice_month, self.notice_day):
+            errors["notice_day"] = "存在しない日付です。"
+        if (self.end_month is None) != (self.end_day is None):
+            errors["end_day"] = "終了月と終了日は両方入力するか、両方空にしてください。"
+        elif self.end_month and not _is_valid_month_day(self.end_month, self.end_day):
+            errors["end_day"] = "存在しない日付です。"
+        if "end_day" in errors:
+            pass  # 終了日の入力が直るまで、繰り返し間隔との組み合わせはチェックしない
+        elif self.interval_days == 0:
+            errors["interval_days"] = "繰り返し間隔は1日以上にしてください。"
+        elif self.interval_days and self.end_month is None:
+            errors["end_month"] = "繰り返す場合は終了月・終了日を入力してください。"
+        elif self.interval_days is None and self.end_month is not None:
+            errors["interval_days"] = "終了日を入れる場合は繰り返し間隔も入力してください。"
+        if self.notice_class_id and self.notice_class.target is None:
+            errors["notice_class"] = "定期通知の送り先が設定されていない通知種別には、通知日を設定できません。"
+        if errors:
+            raise ValidationError(errors)
+
+
+def _is_valid_month_day(month, day):
+    try:
+        date(2024, month, day)
+    except ValueError:
+        return False
+    return True
 
 
 class Notice(models.Model):
