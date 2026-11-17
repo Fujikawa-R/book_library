@@ -1,3 +1,4 @@
+import logging
 import re
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
@@ -5,20 +6,27 @@ from django.db.models import Q, Avg
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.views import LoginView
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from django.urls import reverse
+from django.db import IntegrityError, transaction
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from accounts.models import User
-from library.models import Book, Rental, Review, Tag
+from library.models import Book, Rental, Report, ReportClass, Review, Tag
 from accounts.models import Student, Department, TransactionQR
+from library import slack
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
 from lender.views import normalize_isbn
 
 import qrcode
 import qrcode.image.svg
 
+logger = logging.getLogger(__name__)
 
 # TODO: 実装が進んだら、ログイン必須（@login_required）と処理を追加する
 
@@ -276,12 +284,9 @@ TAG_NAME_MAX_LENGTH = Tag._meta.get_field("name").max_length
 
 @login_required
 def book_detail(request, isbn):
-    """図書詳細。自分の口コミの投稿・編集・削除もこの画面で行う（POST）。"""
-    book = get_object_or_404(
-        Book,
-        isbn=isbn,
-        is_suspended=False
-    )
+    """図書詳細。自分の口コミの投稿・編集・削除もこの画面で行う（POST）。
+    貸出停止中の本も、マイページの貸出履歴などから開けるように表示する（画面に「貸出停止中」と出す）。"""
+    book = get_object_or_404(Book, isbn=isbn)
 
     # 生徒は生徒として、管理者は無条件で口コミを書ける。それ以外（貸借PCなど）は閲覧のみ
     student = Student.objects.filter(user=request.user).first()
@@ -379,6 +384,10 @@ def book_detail(request, isbn):
         'book': book,
         'can_review': author is not None,
         'can_report': student is not None,  # 通報は生徒のみ（Report.student が必須のため）
+        # 自分が通報済みの口コミは「通報済み」と表示する
+        'reported_review_ids': set(
+            Report.objects.filter(student=student, review__book=book).values_list("review_id", flat=True)
+        ) if student is not None else set(),
         'my_review': my_review if my_review and my_review.is_active else None,
         'reviews': other_reviews,
         'error': error,
@@ -464,6 +473,19 @@ def signup(request):
         if name_error:
             errors.append(name_error)
 
+        # メールアドレスから Slack ID を取得（他の入力が全部OKのときだけ問い合わせる）
+        slack_id = None
+        if not errors and slack.is_configured():
+            try:
+                slack_id = slack.get_slack_id_by_email(email)
+            except slack.SlackUserNotFound:
+                errors.append("このメールアドレスのSlackアカウントが見つかりません。Slackに登録しているアドレスを入力してください。")
+            except slack.SlackError:
+                errors.append("Slackとの通信に失敗しました。時間をおいて再度お試しください。")
+            else:
+                if Student.objects.filter(slack_id=slack_id).exists():
+                    errors.append("このSlackアカウントはすでに登録されています。")
+
         #登録
         if not errors:
             with transaction.atomic():
@@ -478,7 +500,8 @@ def signup(request):
                     student_no = student_id,
                     student_name = student_name,
                     department = department,
-                    enrollment_year = year
+                    enrollment_year = year,
+                    slack_id = slack_id,
                 )
 
             login(request,user)
@@ -502,8 +525,67 @@ def review_update(request, isbn):
     return redirect("phone:book_detail", isbn=isbn)
 
 
+REPORT_COMMENT_MAX_LENGTH = 500
+
+
+@login_required
 def review_report(request, review_id):
-    return render(request, "phone/review_report.html", {"review_id": review_id})
+    """口コミの通報。生徒だけが通報でき、同じ口コミは1人1回まで（Report の一意制約）。"""
+    review = get_object_or_404(
+        Review.objects.select_related("book", "student").prefetch_related("tags"),
+        pk=review_id,
+        is_active=True,
+    )
+
+    # Report.student が必須なので、通報できるのは生徒だけ
+    student = Student.objects.filter(user=request.user).first()
+    if student is None:
+        raise Http404("通報は生徒のみ利用できます。")
+
+    report_classes = ReportClass.objects.order_by("id")
+    already_reported = Report.objects.filter(student=student, review=review).exists()
+    is_own_review = review.student_id == student.id
+
+    error = None
+    form_class_id = ""
+    form_comment = ""
+
+    if request.method == "POST" and not already_reported and not is_own_review:
+        form_class_id = request.POST.get("report_class", "")
+        form_comment = request.POST.get("comment", "").strip()
+
+        report_class = (
+            report_classes.filter(pk=form_class_id).first() if form_class_id.isdigit() else None
+        )
+
+        if report_class is None:
+            error = "通報の理由を選択してください。"
+        elif len(form_comment) > REPORT_COMMENT_MAX_LENGTH:
+            error = f"詳細は{REPORT_COMMENT_MAX_LENGTH}文字以内で入力してください。"
+        else:
+            try:
+                Report.objects.create(
+                    student=student,
+                    review=review,
+                    report_class=report_class,
+                    comment=form_comment,
+                )
+            except IntegrityError:
+                # 二重送信などで同時に保存されたとき
+                pass
+            return redirect(f"{reverse('phone:review_report', args=[review.id])}?done=1")
+
+    return render(request, "phone/review_report.html", {
+        "review": review,
+        "report_classes": report_classes,
+        "already_reported": already_reported,
+        "is_own_review": is_own_review,
+        "done": request.GET.get("done") == "1" and already_reported,
+        "error": error,
+        "form_class_id": form_class_id,
+        "form_comment": form_comment,
+        "comment_max_length": REPORT_COMMENT_MAX_LENGTH,
+    })
 
 
 def find_book_by_isbn(raw):
@@ -532,3 +614,93 @@ def isbn_scan(request):
 def isbn_typing(request):
     """ISBNの手入力は図書検索の検索欄で行うので、検索画面へ戻す。"""
     return redirect(reverse("phone:book_search") + "#isbn")
+
+
+# パスワード再設定URLの送信回数の制限（いたずらで大量に送られないように）
+RESET_EMAIL_LIMIT = 3           # 同じアカウント（メールアドレス）へは5分に3回まで
+RESET_EMAIL_WINDOW = 5 * 60     # （秒）
+RESET_IP_LIMIT = 10             # 同じ端末（IPアドレス）からは1時間に10回まで
+RESET_IP_WINDOW = 60 * 60
+
+
+def build_password_reset_url(request, user):
+    """パスワード再設定用のURLを作る（例: http://ドメイン/phone/password-reset/MQ/xxxx-xxxx/）。
+    - uidb64: ユーザーIDを URL で使える形にしたもの
+    - token : そのユーザー専用の使い捨て合言葉。パスワードを変えるかログインすると無効になり、
+              PASSWORD_RESET_TIMEOUT（24時間）を過ぎても無効になる"""
+    uidb64 = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    path = reverse("phone:password_reset_confirm", kwargs={"uidb64": uidb64, "token": token})
+    return request.build_absolute_uri(path)
+
+
+def build_password_reset_message(student, url):
+    """Slackに送る本文。"""
+    return (
+        f"{student.student_name} さん\n"
+        "yom yom（図書管理システム）でパスワード再設定のリクエストを受け付けました。\n"
+        "以下のURLを開いて、新しいパスワードを設定してください。\n\n"
+        f"{url}\n\n"
+        "※ URLの有効期限は24時間で、一度だけ使えます。\n"
+        "※ 心当たりがない場合は、このメッセージは無視してください。パスワードは変わりません。"
+    )
+
+
+def send_password_reset_to_slack(slack_id, text):
+    """slack_id の人に text をBotからDMで送る。送れたら True。
+    失敗しても画面は同じ「送信しました」を出すので、例外は投げずにログに残すだけ。"""
+    if not slack.is_configured():
+        if settings.DEBUG:
+            # Bot Token 未設定の開発環境用。runserver の画面にURLを表示する（本番では出さない）
+            print(f"[パスワード再設定] Slack未設定のため送信しません。Slack ID: {slack_id}\n{text}")
+        return False
+    try:
+        slack.send_dm(slack_id, text)
+    except slack.SlackError:
+        logger.exception("パスワード再設定URLのSlack送信に失敗しました: %s", slack_id)
+        return False
+    return True
+
+
+class PhonePasswordResetView(PasswordResetView):
+    """パスワード再設定URLを、登録されている Slack ID 宛てに送る。
+    登録されていないメールアドレスや、Slack ID が未登録でも同じ「送信しました」画面を出す
+    （登録の有無を外に漏らさないため）。送りすぎのときも、同じ画面を出して送信だけしない。"""
+    template_name = "registration/phone_password_reset_form.html"
+    success_url = reverse_lazy("phone:password_reset_done")
+
+    def form_valid(self, form):
+        email = form.cleaned_data["email"].strip().lower()
+        ip = self.request.META.get("REMOTE_ADDR", "")
+
+        # 同じ端末から短時間に何度も送ろうとしている
+        ip_key = f"pw_reset_ip:{ip}"
+        cache.add(ip_key, 0, RESET_IP_WINDOW)
+        if cache.incr(ip_key) > RESET_IP_LIMIT:
+            return redirect(self.success_url)
+
+        # 同じメールアドレスに短時間に何度も送ろうとしている
+        email_key = f"pw_reset_email:{email}"
+        cache.add(email_key, 0, RESET_EMAIL_WINDOW)  # add は「まだ無いときだけ」登録する
+        if cache.incr(email_key) > RESET_EMAIL_LIMIT:
+            return redirect(self.success_url)
+
+        # get_users: そのメールアドレスの有効なユーザー（パスワード設定済み）だけを返す
+        for user in form.get_users(email):
+            student = Student.objects.filter(user=user).first()
+            if student is None or not student.slack_id:
+                # 管理者や Slack ID 未登録の人には送れない
+                if settings.DEBUG:
+                    reason = "生徒ではない（管理者）" if student is None else "Slack ID が未登録"
+                    print(f"[パスワード再設定] 送信しませんでした: {reason}")
+                continue
+            url = build_password_reset_url(self.request, user)
+            send_password_reset_to_slack(student.slack_id, build_password_reset_message(student, url))
+
+        return redirect(self.success_url)
+
+
+class PhonePasswordResetConfirmView(PasswordResetConfirmView):
+    """SlackのURLから開く、新しいパスワードの入力画面。"""
+    template_name = "registration/phone_password_reset_confirm.html"
+    success_url = reverse_lazy("phone:password_reset_complete")

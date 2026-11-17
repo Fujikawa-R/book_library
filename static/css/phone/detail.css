@@ -281,6 +281,11 @@
     color: #94a3b8;
     text-decoration: underline;
 }
+/* 通報済み（押せない） */
+.review-report-link.is-reported {
+    text-decoration: none;
+    color: #cbd5e1;
+}
 
 /* エラー */
 .review-error {
@@ -561,4 +566,18 @@
     .review-section h2 {
         font-size: 18px;
     }
+}
+
+/* 貸出停止中の表示 */
+.suspended-badge {
+    align-self: flex-start;
+    display: inline-block;
+    margin-bottom: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
 }

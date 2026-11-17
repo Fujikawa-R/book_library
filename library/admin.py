@@ -71,7 +71,8 @@ class NoticeDateInline(admin.TabularInline):
 
 @admin.register(NoticeClass)
 class NoticeClassAdmin(admin.ModelAdmin):
-    list_display = ("name",)
+    list_display = ("name", "target", "code")
+    list_filter = ("target",)
     inlines = [NoticeDateInline]
 
 

@@ -30,6 +30,7 @@ urlpatterns = [
     path("reports/", views.report_list, name="report_list"),
     path("reports/<int:report_id>/", views.report_detail, name="report_detail"),
     path("reports/<int:report_id>/delete-review/", views.report_delete_review, name="report_delete_review"),
+    path("reports/<int:report_id>/seen/", views.report_set_seen, name="report_set_seen"),
     # 通知
     path("notices/", views.notice_list, name="notice_list"),
     path("notices/<int:notice_id>/seen/", views.notice_mark_seen, name="notice_mark_seen"),

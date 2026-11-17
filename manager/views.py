@@ -23,7 +23,7 @@ from django.db.models import F
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
-from library.models import AdminNotice, Book, BookTag, Rental, Tag
+from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, Tag
 from .decorators import admin_required
 from .models import Loan
 
@@ -580,14 +580,69 @@ def rental_detail(request, rental_id):
     return render(request, "manager/rental_detail.html", {"rental_id": rental_id})
 
 
+REPORT_FILTERS = ("unseen", "seen")
+
+
 @admin_required
 def report_list(request):
-    return render(request, "manager/report_list.html")
+    """生徒からの口コミの通報一覧。未確認（is_seen=False）を上に出す。"""
+    status = request.GET.get("status", "")
+    if status not in REPORT_FILTERS:
+        status = ""  # 想定外の値は「すべて」に戻す
+
+    reports = Report.objects.select_related(
+        "student", "review__book", "review__student", "review__admin_user", "report_class"
+    )
+    unseen_count = reports.filter(is_seen=False).count()
+
+    if status == "unseen":
+        reports = reports.filter(is_seen=False)
+    elif status == "seen":
+        reports = reports.filter(is_seen=True)
+
+    reports = reports.order_by("is_seen", "-reported_at", "-id")
+
+    paginator = Paginator(reports, 20)  # 1ページ20件
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    return render(request, "manager/report_list.html", {
+        "page_obj": page_obj,
+        "status": status,
+        "unseen_count": unseen_count,
+    })
 
 
 @admin_required
 def report_detail(request, report_id):
-    return render(request, "manager/report_detail.html", {"report_id": report_id})
+    """通報の詳細。既読・未読は画面のボタンで切り替える（開いただけでは変えない）。"""
+    report = get_object_or_404(
+        Report.objects.select_related(
+            "student__department",
+            "review__book",
+            "review__student__department",
+            "review__admin_user",
+            "report_class",
+        ),
+        pk=report_id,
+    )
+
+    return render(request, "manager/report_detail.html", {
+        "report": report,
+        "review": report.review,
+        "star_range": range(1, 6),
+    })
+
+
+@admin_required
+@require_POST
+def report_set_seen(request, report_id):
+    """通報の既読・未読を切り替える（seen=1 で既読、seen=0 で未読）。"""
+    report = get_object_or_404(Report, pk=report_id)
+    report.is_seen = request.POST.get("seen") == "1"
+    report.save(update_fields=["is_seen"])
+
+    messages.success(request, "既読にしました。" if report.is_seen else "未読に戻しました。")
+    return redirect("manager:report_detail", report_id=report_id)
 
 
 def notice_list(request):
@@ -800,5 +855,15 @@ def department_deactivate(request, department_id):
 @admin_required
 @require_POST
 def report_delete_review(request, report_id):
-    # TODO: 通報された評価の削除
+    """通報された口コミを削除する（Review は消さずに無効化）。同じ口コミへの通報はすべて既読にする。"""
+    report = get_object_or_404(Report.objects.select_related("review"), pk=report_id)
+    review = report.review
+
+    with transaction.atomic():
+        if review.is_active:
+            review.is_active = False
+            review.save(update_fields=["is_active", "updated_at"])
+        Report.objects.filter(review=review, is_seen=False).update(is_seen=True)
+
+    messages.success(request, "口コミを削除しました。")
     return redirect("manager:report_detail", report_id=report_id)

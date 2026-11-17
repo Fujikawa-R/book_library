@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 
+from decouple import config
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -20,7 +22,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-+l#=sf1ws6fn-1&ru=58df(!*g3$=6gsd_$dt^ac#r-&@@y36+'
+# .env（git には入れない）の SECRET_KEY を使う。
+# .env がないときの値は開発用。公開しているキーなので、本番では必ず .env か環境変数で設定すること
+from decouple import config  # noqa: E402
+
+SECRET_KEY = config("SECRET_KEY", default="") or "django-insecure-dev-only-do-not-use-in-production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -47,6 +53,9 @@ INSTALLED_APPS = [
 
 AUTH_USER_MODEL = 'accounts.User'
 ALLOWED_EMAIL_DOMAINS = ['morijyobi.ac.jp']
+
+# Slack Bot Token（.env の SLACK_BOT_TOKEN から読む。未設定なら Slack 連携をスキップ）
+SLACK_BOT_TOKEN = config('SLACK_BOT_TOKEN', default='')
 
 LOGIN_URL = 'phone:login'
 LOGIN_REDIRECT_URL = 'phone:mypage'
@@ -137,3 +146,7 @@ STATICFILES_DIRS = [
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# パスワード再設定URL（Slackで送る）の有効期限（秒）。24時間
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
