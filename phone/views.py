@@ -1,3 +1,4 @@
+import logging
 import re
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
@@ -25,6 +26,7 @@ from lender.views import normalize_isbn
 import qrcode
 import qrcode.image.svg
 
+logger = logging.getLogger(__name__)
 
 # TODO: 実装が進んだら、ログイン必須（@login_required）と処理を追加する
 
@@ -645,12 +647,19 @@ def build_password_reset_message(student, url):
 
 
 def send_password_reset_to_slack(slack_id, text):
-    """slack_id の人に text をDMで送る。送れたら True。
-    TODO: Slackボットでの送信をここに書く（Notice の送信処理と共通にしてもよい）"""
-    if settings.DEBUG:
-        # Slack送信ができるまでの確認用。runserver の画面にURLを表示する（本番では出さない）
-        print(f"[パスワード再設定] Slack ID: {slack_id}\n{text}")
-    return False
+    """slack_id の人に text をBotからDMで送る。送れたら True。
+    失敗しても画面は同じ「送信しました」を出すので、例外は投げずにログに残すだけ。"""
+    if not slack.is_configured():
+        if settings.DEBUG:
+            # Bot Token 未設定の開発環境用。runserver の画面にURLを表示する（本番では出さない）
+            print(f"[パスワード再設定] Slack未設定のため送信しません。Slack ID: {slack_id}\n{text}")
+        return False
+    try:
+        slack.send_dm(slack_id, text)
+    except slack.SlackError:
+        logger.exception("パスワード再設定URLのSlack送信に失敗しました: %s", slack_id)
+        return False
+    return True
 
 
 class PhonePasswordResetView(PasswordResetView):
