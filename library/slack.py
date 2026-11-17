@@ -3,6 +3,7 @@
 Bot Token に必要なスコープ:
     - users:read
     - users:read.email   (users.lookupByEmail に必須)
+    - chat:write         (chat.postMessage で DM を送るのに必須)
 """
 import logging
 
@@ -28,15 +29,24 @@ def is_configured():
     return bool(getattr(settings, "SLACK_BOT_TOKEN", ""))
 
 
-def _call(method, params):
-    """Slack Web API を GET で呼び出し、レスポンスの JSON を返す。"""
+def _call(method, params=None, json=None):
+    """Slack Web API を呼び出し、レスポンスの JSON を返す。json を渡すと POST、なければ GET。"""
+    headers = {"Authorization": f"Bearer {settings.SLACK_BOT_TOKEN}"}
     try:
-        res = requests.get(
-            f"{SLACK_API_BASE}/{method}",
-            headers={"Authorization": f"Bearer {settings.SLACK_BOT_TOKEN}"},
-            params=params,
-            timeout=TIMEOUT_SECONDS,
-        )
+        if json is not None:
+            res = requests.post(
+                f"{SLACK_API_BASE}/{method}",
+                headers={**headers, "Content-Type": "application/json; charset=utf-8"},
+                json=json,
+                timeout=TIMEOUT_SECONDS,
+            )
+        else:
+            res = requests.get(
+                f"{SLACK_API_BASE}/{method}",
+                headers=headers,
+                params=params,
+                timeout=TIMEOUT_SECONDS,
+            )
         res.raise_for_status()
         data = res.json()
     except (requests.RequestException, ValueError) as e:
@@ -63,3 +73,12 @@ def get_slack_id_by_email(email):
     if user.get("deleted") or user.get("is_bot"):
         raise SlackUserNotFound(email)
     return user["id"]
+
+
+def send_dm(slack_id, text):
+    """Slack ユーザーに Bot から DM を送る。失敗したら SlackError を投げる。"""
+    data = _call("chat.postMessage", json={"channel": slack_id, "text": text})
+    if not data.get("ok"):
+        error = data.get("error", "unknown_error")
+        logger.error("chat.postMessage failed: %s", error)
+        raise SlackError(error)

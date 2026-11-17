@@ -226,6 +226,16 @@ class Report(models.Model):
 
 class NoticeClass(models.Model):
     """通知の種別と通知文のテンプレート（マスタ）。"""
+
+    class Code(models.TextChoices):
+        """プログラムから種別を探すための固定コード。name は画面表示用なので自由に変えてよい。"""
+        DUE_SOON = "due_soon", "返却期限前"
+        OVERDUE = "overdue", "返却期限超過"
+        GRADUATION = "graduation", "卒業前の返却"
+
+    code = models.CharField(
+        "コード", max_length=30, choices=Code.choices, unique=True, null=True, blank=True
+    )  # プログラムが使わない種別は空でよい
     name = models.CharField("通知種別", max_length=50)
     text = models.TextField("通知文")
 
