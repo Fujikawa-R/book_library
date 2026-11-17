@@ -26,7 +26,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library.models import Book, BookTag, Tag
-from .models import Loan
+from .models import Report,Rental
 
 # TODO: 実装が進んだら、管理者のみ許可する（@staff_member_required など）
 
@@ -449,32 +449,32 @@ def rental_list(request):
         status = ""  # 想定外の値は「すべて」に戻す
 
     if order == "asc":
-        ordering = ("loaned_on", "id")      # 古い順
+        ordering = ("checkout_date", "id")      # 古い順
     else:
-        ordering = ("-loaned_on", "-id")    # 新着順
+        ordering = ("-checkout_date", "-id")    # 新着順
 
     today = timezone.localdate()
     soon_limit = today + timedelta(days=SOON_DAYS)
 
-    loans = (
-        Loan.objects.filter(returned_on__isnull=True)  # 貸出中のみ
+    rentals = (
+        Rental.objects.filter(return_date__isnull=True, is_lost=False)  # 貸出中のみ（紛失は除く）
         .select_related("student", "book")
     )
 
     # 状態での絞り込み（アイコンの判定と同じ条件）
     if status == "overdue":
-        loans = loans.filter(due_on__lt=today)
+        rentals = rentals.filter(due_date__lt=today)
     elif status == "soon":
-        loans = loans.filter(due_on__gte=today, due_on__lte=soon_limit)
+        rentals = rentals.filter(due_date__gte=today, due_date__lte=soon_limit)
     elif status == "ok":
-        loans = loans.filter(due_on__gt=soon_limit)
+        rentals = rentals.filter(due_date__gt=soon_limit)
 
-    loans = loans.order_by(*ordering)
+    rentals = rentals.order_by(*ordering)
 
-    paginator = Paginator(loans, 20)                   # 1ページ20件
+    paginator = Paginator(rentals, 20)                 # 1ページ20件
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    # loan.status は Loan モデルのプロパティをそのまま使う（ここでは代入しない）
+    # テンプレートの変数名を変えずに済むよう、loans の名前で渡す
     return render(request, "manager/rental_list.html", {
         "page_obj": page_obj,
         "paginator": paginator,
@@ -489,13 +489,42 @@ def rental_detail(request, rental_id):
     return render(request, "manager/rental_detail.html", {"rental_id": rental_id})
 
 
-def report_list(request):
-    return render(request, "manager/report_list.html")
+REPORT_PER_PAGE = 5  # 画像に合わせて1ページ5件
 
+
+def report_list(request):
+    order = request.GET.get("order", "new")  # new: 新着順 / old: 古い順
+    reports = Report.objects.select_related("student", "review", "report_class")
+    if order == "old":
+        reports = reports.order_by("reported_at", "id")
+    else:
+        order = "new"
+        reports = reports.order_by("-reported_at", "-id")
+
+    page_obj = Paginator(reports, REPORT_PER_PAGE).get_page(request.GET.get("page"))
+
+    return render(request, "manager/report_list.html", {
+        "page_obj": page_obj,
+        "order": order,
+        "toggle_order": "old" if order == "new" else "new",
+        "blank_rows": range(REPORT_PER_PAGE - len(page_obj.object_list)),
+    })
 
 def report_detail(request, report_id):
-    return render(request, "manager/report_detail.html", {"report_id": report_id})
-
+    report = get_object_or_404(
+        Report.objects.select_related(
+            "student", "report_class", "review", "review__student", "review__admin_user", "review__book"
+        ),
+        pk=report_id,
+    )
+    # 詳細を開いたら未読 → 既読にする（解決済みはそのまま）
+    if report.status == Report.UNREAD:
+        report.status = Report.READ
+        report.save(update_fields=["status"])
+    return render(request, "manager/report_detail.html", {
+        "report": report,
+        "report_id": report_id,
+    })
 
 def notice_list(request):
     return render(request, "manager/notice_list.html")
