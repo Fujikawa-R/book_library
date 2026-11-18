@@ -18,6 +18,36 @@ def add_months(base, months):
 
 
 # ---------------------------------------------------------------------------
+# システム設定
+# ---------------------------------------------------------------------------
+
+class SiteSetting(models.Model):
+    """管理画面から変更できるシステム設定。1行だけ保存する（pk=1）。"""
+    book_tag_review_threshold = models.PositiveSmallIntegerField(
+        "本のタグにする口コミ件数",
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text="同じタグがこの件数以上の有効な口コミに付いたら、本のタグとして自動で付けます。",
+    )
+
+    class Meta:
+        verbose_name = "システム設定"
+        verbose_name_plural = "システム設定"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1  # 常に1行だけにする
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return "システム設定"
+
+
+# ---------------------------------------------------------------------------
 # 図書
 # ---------------------------------------------------------------------------
 

@@ -18,6 +18,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from accounts.models import User
 from library.models import Book, Rental, Report, ReportClass, Review, Tag
+from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
 from library import slack
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
@@ -358,6 +359,9 @@ def book_detail(request, isbn):
                         tag, _ = Tag.objects.get_or_create(name=name)
                         selected_tags.append(tag)
                     my_review.tags.set(selected_tags)
+
+                    # 口コミで多く付けられたタグを本のタグにする
+                    sync_book_tags_from_reviews(book)
                 return redirect("phone:book_detail", isbn=book.isbn)
 
     reviews = Review.objects.filter(
@@ -382,6 +386,7 @@ def book_detail(request, isbn):
 
     return render(request, 'phone/book_detail.html', {
         'book': book,
+        'book_tags': active_book_tags(book),
         'can_review': author is not None,
         'can_report': student is not None,  # 通報は生徒のみ（Report.student が必須のため）
         # 自分が通報済みの口コミは「通報済み」と表示する

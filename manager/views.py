@@ -23,7 +23,7 @@ from django.db.models import F
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
-from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, Tag
+from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, SiteSetting, Tag
 from .decorators import admin_required
 
 # このファイルのビューはすべて管理者専用（@admin_required）
@@ -866,3 +866,31 @@ def report_delete_review(request, report_id):
 
     messages.success(request, "口コミを削除しました。")
     return redirect("manager:report_detail", report_id=report_id)
+
+@admin_required
+def site_setting(request):
+    """システム設定（本のタグにする口コミ件数など）。"""
+    setting = SiteSetting.load()
+    field = SiteSetting._meta.get_field("book_tag_review_threshold")
+    min_value, max_value = 1, 100
+
+    if request.method == "POST":
+        raw = request.POST.get("book_tag_review_threshold", "").strip()
+        try:
+            value = int(raw)
+        except ValueError:
+            value = None
+        if value is None or not min_value <= value <= max_value:
+            messages.error(request, f"口コミ件数は{min_value}〜{max_value}の整数で入力してください。")
+        else:
+            setting.book_tag_review_threshold = value
+            setting.save()
+            messages.success(request, "設定を保存しました。")
+        return redirect("manager:site_setting")
+
+    return render(request, "manager/site_setting.html", {
+        "setting": setting,
+        "help_text": field.help_text,
+        "min_value": min_value,
+        "max_value": max_value,
+    })
