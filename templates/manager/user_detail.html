@@ -49,6 +49,9 @@
 </style>
 {% endblock style %}
 
+{# お知らせはこの画面の中で表示するので、共通の表示は出さない #}
+{% block messages %}{% endblock messages %}
+
 {% block content %}
 <main class="container user-detail py-4">
 
