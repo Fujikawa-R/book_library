@@ -26,6 +26,9 @@ urlpatterns = [
     # 貸出状況
     path("rentals/", views.rental_list, name="rental_list"),
     path("rentals/<int:rental_id>/", views.rental_detail, name="rental_detail"),
+    path("rentals/<int:rental_id>/force-return/", views.rental_force_return, name="rental_force_return"),
+    path("rentals/<int:rental_id>/lost/", views.rental_mark_lost, name="rental_mark_lost"),
+    path("rentals/<int:rental_id>/notice/", views.rental_send_notice, name="rental_send_notice"),
     # 評価の通報
     path("reports/", views.report_list, name="report_list"),
     path("reports/<int:report_id>/", views.report_detail, name="report_detail"),
