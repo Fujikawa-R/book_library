@@ -116,6 +116,14 @@ class Rental(models.Model):
     return_date = models.DateField("返却日", null=True, blank=True)
     is_lost = models.BooleanField("紛失", default=False)
 
+    # 管理者が「強制返却」「紛失」にしたときの記録（普通の返却では空のまま）
+    admin_reason = models.TextField("強制返却・紛失の理由", blank=True)
+    admin_user = models.ForeignKey(
+        "accounts.User", verbose_name="処理した管理者", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
+    )
+    admin_processed_at = models.DateTimeField("処理日時", null=True, blank=True)
+
     class Meta:
         indexes = [
             models.Index(fields=["student", "return_date"], name="rental_student_return_idx"),
@@ -144,6 +152,11 @@ class Rental(models.Model):
     @property
     def is_overdue(self):
         return self.is_lending and self.due_date < timezone.localdate()
+
+    @property
+    def is_force_returned(self):
+        """管理者が強制返却したか（理由つきで返却日が入っている）。"""
+        return self.admin_processed_at is not None and self.return_date is not None and not self.is_lost
 
 
 # ---------------------------------------------------------------------------
@@ -263,6 +276,7 @@ class NoticeClass(models.Model):
         DUE_SOON = "due_soon", "返却期限前"
         OVERDUE = "overdue", "返却期限超過"
         GRADUATION = "graduation", "卒業前の返却"
+        MANUAL = "manual", "個別通知"  # 管理者が貸出詳細から本文を書いて送る通知
 
     class Target(models.TextChoices):
         """定期通知（NoticeDate の日に送る通知）の送り先。"""
@@ -362,6 +376,12 @@ class Notice(models.Model):
     )
     sent_at = models.DateTimeField("送信日時", default=timezone.now)
     is_success = models.BooleanField("送信成功", default=True)  # Slack送信の成否
+    # 管理者が貸出詳細から送った通知のときだけ入る（自動の通知では空）
+    text = models.TextField("送信した本文", blank=True)
+    admin_user = models.ForeignKey(
+        "accounts.User", verbose_name="送信した管理者", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
+    )
 
     def __str__(self):
         return f"{self.notice_class} → {self.student}"

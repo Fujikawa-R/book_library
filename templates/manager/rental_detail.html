@@ -1,147 +1,361 @@
 {% extends "manager_base.html" %}
 
-{% block title %}図書詳細{% endblock title %}
+{% block title %}貸出詳細{% endblock title %}
 
 {% block style %}
 <style>
-  .book-detail { max-width: 720px; }
-  .tag-panel { background: #dcdcdc; }
-  .tag-row { background: #fff; }
-  .tag-grid {
-    display: grid;
-    grid-template-columns: 2rem minmax(5rem, 1fr) minmax(8rem, 1.5fr) 3.5rem auto;
-    align-items: center;
-    column-gap: .75rem;
-  }
-  .tag-grid-head { font-size: .9rem; }
-  @media (max-width: 575.98px) {
-    .tag-grid {
-      grid-template-columns: 2rem 1fr 3rem;
-      row-gap: .5rem;
+    body {
+        background-color: #ffffff;
     }
-    .tag-grid .tag-new,
-    .tag-grid .tag-actions { grid-column: 2 / -1; }
-    .tag-grid-head .tag-new,
-    .tag-grid-head .tag-count-head { display: none; }
-  }
+
+    /* 貸出内容の表 */
+    .rental-table {
+        table-layout: fixed;
+        margin-bottom: 0;
+    }
+
+    .rental-table th,
+    .rental-table td {
+        padding: 1rem;
+        vertical-align: middle;
+        text-align: center;
+        word-break: break-word;
+    }
+
+    .rental-table th {
+        width: 34%;
+        font-weight: 500;
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    .rental-table .section-row th {
+        background-color: var(--bs-secondary-bg);
+        font-weight: 700;
+        text-align: left;
+    }
+
+    .rental-table a {
+        text-decoration: none;
+    }
+
+    .sub-text {
+        font-size: .875rem;
+        color: var(--bs-secondary-color);
+    }
+
+    /* 状態のバッジ */
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: .4rem;
+        padding: .35rem .9rem;
+        border-radius: 999px;
+        font-weight: 600;
+    }
+
+    .status-badge.is-ok       { background: #dcfce7; color: #166534; }
+    .status-badge.is-soon     { background: #fef3c7; color: #92400e; }
+    .status-badge.is-overdue  { background: #fee2e2; color: #991b1b; }
+    .status-badge.is-returned { background: #e5e7eb; color: #374151; }
+    .status-badge.is-lost     { background: #ede9fe; color: #5b21b6; }
+
+    /* 通知 */
+    .section-title {
+        font-weight: 700;
+        font-size: 1.15rem;
+    }
+
+    .notice-text {
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .notice-history .list-group-item {
+        padding: .9rem 1rem;
+    }
 </style>
 {% endblock style %}
 
 {% block content %}
-<main class="container book-detail py-4">
-  <form method="post" id="book-form">
-    {% csrf_token %}
-
-    {# タイトル・著者名 #}
-    <div class="mb-3">
-      <label for="id_title" class="form-label mb-1">タイトル</label>
-      <input type="text" class="form-control form-control-lg" id="id_title"
-             name="title" value="{{ book.title }}" required>
-    </div>
-    <div class="mb-4">
-      <label for="id_author" class="form-label mb-1">著者名</label>
-      <input type="text" class="form-control form-control-lg" id="id_author"
-             name="author" value="{{ book.author }}" required>
+<main class="page-container">
+    <div class="page-header">
+        <h1 class="page-title"><i class="bi bi-journal-bookmark"></i>貸出詳細</h1>
+        <a href="{% url 'manager:rental_list' %}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+        </a>
     </div>
 
-    {# タグ一覧 #}
-    <div class="d-flex align-items-center gap-2 mb-2">
-      <h2 class="h6 mb-0 me-2">タグ一覧</h2>
-      <button type="submit" name="action" value="bulk_edit"
-              class="btn btn-secondary btn-sm">一括編集</button>
-      <button type="submit" name="action" value="bulk_delete"
-              class="btn btn-secondary btn-sm"
-              onclick="return confirm('選択したタグをすべて削除します。よろしいですか？');">一括削除</button>
+    <table class="table table-bordered rental-table">
+        <tbody>
+            <tr>
+                <th scope="row">状態</th>
+                <td>
+                    <span class="status-badge is-{{ status }}">
+                        {% if status == "overdue" %}
+                            <i class="bi bi-exclamation-circle-fill"></i>
+                        {% elif status == "soon" %}
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                        {% elif status == "returned" %}
+                            <i class="bi bi-check-circle-fill"></i>
+                        {% elif status == "lost" %}
+                            <i class="bi bi-question-circle-fill"></i>
+                        {% else %}
+                            <i class="bi bi-circle-fill"></i>
+                        {% endif %}
+                        {{ status_label }}
+                    </span>
+                </td>
+            </tr>
+
+            {# 本 #}
+            <tr class="section-row"><th colspan="2" scope="colgroup"><i class="bi bi-book"></i> 本</th></tr>
+            <tr>
+                <th scope="row">書名</th>
+                <td>
+                    <a href="{% url 'manager:book_detail' isbn=book.isbn %}">「{{ book.title }}」</a>
+                    {% if book.is_suspended %}<span class="badge text-bg-secondary ms-1">貸出停止中</span>{% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">著者</th>
+                <td>{{ book.author|default:"—" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">ISBN</th>
+                <td>{{ book.isbn }}</td>
+            </tr>
+
+            {# 借りた人 #}
+            <tr class="section-row"><th colspan="2" scope="colgroup"><i class="bi bi-person"></i> 借りた人</th></tr>
+            <tr>
+                <th scope="row">氏名</th>
+                <td>
+                    <a href="{% url 'manager:user_detail' user_id=student.user_id %}">{{ student.student_name }}</a>
+                    {% if not student.user.is_active %}<span class="badge text-bg-secondary ms-1">無効</span>{% endif %}
+                </td>
+            </tr>
+            <tr>
+                <th scope="row">学籍番号</th>
+                <td>{{ student.student_no }}</td>
+            </tr>
+            <tr>
+                <th scope="row">学科・学年</th>
+                <td>{{ student.department.name }}　{{ student.grade }}年</td>
+            </tr>
+
+            {# 日付 #}
+            <tr class="section-row"><th colspan="2" scope="colgroup"><i class="bi bi-calendar3"></i> 日付</th></tr>
+            <tr>
+                <th scope="row">貸出日</th>
+                <td>{{ rental.checkout_date|date:"Y/n/j" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">返却期限</th>
+                <td>{{ rental.due_date|date:"Y/n/j" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">返却日</th>
+                <td>
+                    {% if rental.return_date %}
+                        {{ rental.return_date|date:"Y/n/j" }}
+                    {% else %}
+                        <span class="sub-text">未返却</span>
+                    {% endif %}
+                </td>
+            </tr>
+
+            {# 強制返却・紛失の記録 #}
+            {% if rental.admin_processed_at %}
+            <tr class="section-row"><th colspan="2" scope="colgroup"><i class="bi bi-journal-text"></i> 処理の記録</th></tr>
+            <tr>
+                <th scope="row">処理</th>
+                <td>{% if rental.is_lost %}紛失{% else %}強制返却{% endif %}</td>
+            </tr>
+            <tr>
+                <th scope="row">処理日時</th>
+                <td>{{ rental.admin_processed_at|date:"Y/n/j H:i" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">処理した管理者</th>
+                <td>{{ rental.admin_user.email|default:"（削除されたユーザー）" }}</td>
+            </tr>
+            <tr>
+                <th scope="row">理由</th>
+                <td>{{ rental.admin_reason|linebreaksbr }}</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+
+    {# 操作ボタン（貸出中のときだけ） #}
+    {% if rental.is_lending %}
+    <div class="d-flex justify-content-end gap-2 mt-4">
+        <button type="button" class="btn btn-outline-danger px-4"
+                data-bs-toggle="modal" data-bs-target="#lostModal">
+            <i class="bi bi-question-circle"></i> 紛失
+        </button>
+        <button type="button" class="btn btn-primary px-4"
+                data-bs-toggle="modal" data-bs-target="#forceReturnModal">
+            <i class="bi bi-box-arrow-in-left"></i> 強制返却
+        </button>
     </div>
 
-    <div class="tag-panel rounded p-3 mb-4">
-      <div class="tag-grid tag-grid-head px-3 pb-2">
-        <div>
-          <input class="form-check-input" type="checkbox" id="select-all"
-                 aria-label="すべてのタグを選択">
+    {# 強制返却の確認 #}
+    <div class="modal fade" id="forceReturnModal" tabindex="-1" aria-labelledby="forceReturnModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{% url 'manager:rental_force_return' rental_id=rental.id %}" class="modal-content">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="forceReturnModalLabel">強制返却</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">「{{ book.title }}」を返却済みにします。返却日は今日になります。</p>
+                    <label for="force-return-reason" class="form-label">理由 <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="force-return-reason" name="reason" rows="4"
+                              maxlength="{{ reason_max_length }}" required
+                              placeholder="例：返却ボックスに入っていたが、返却処理がされていなかったため"></textarea>
+                    <div class="form-text">{{ reason_max_length }}文字以内。記録として残ります。</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+                    <button type="submit" class="btn btn-primary">強制返却する</button>
+                </div>
+            </form>
         </div>
-        <div>タグ名</div>
-        <div class="tag-new">新しいタグ名</div>
-        <div class="tag-count-head">冊数</div>
-        <div class="tag-actions-head"></div>
-      </div>
-
-      <div class="d-grid gap-2">
-        {% for tag in tags %}
-        <div class="tag-row tag-grid border rounded px-3 py-2">
-          <div>
-            <input class="form-check-input tag-check" type="checkbox"
-                   name="selected_tags" value="{{ tag.pk }}"
-                   aria-label="{{ tag.name }}を選択">
-          </div>
-          <div class="text-break">{{ tag.name }}</div>
-          <div class="tag-new">
-            <input type="text" class="form-control form-control-sm"
-                   name="new_name_{{ tag.pk }}" value="{{ tag.name }}"
-                   aria-label="{{ tag.name }}の新しいタグ名">
-          </div>
-          <div class="text-end">{{ tag.book_count }}</div>
-          <div class="tag-actions d-flex gap-1">
-            <button type="submit" name="edit_tag" value="{{ tag.pk }}"
-                    class="btn btn-outline-primary btn-sm">編集</button>
-            <button type="submit" name="delete_tag" value="{{ tag.pk }}"
-                    class="btn btn-outline-danger btn-sm"
-                    onclick="return confirm('タグ「{{ tag.name|escapejs }}」を削除します。よろしいですか？');">削除</button>
-          </div>
-        </div>
-        {% empty %}
-        <div class="tag-row border rounded px-3 py-4 text-center text-muted">
-          この図書にはタグがありません
-        </div>
-        {% endfor %}
-      </div>
     </div>
 
-    {# 下部ボタン #}
-    <div class="d-flex justify-content-between">
-      <button type="button" class="btn btn-secondary btn-lg px-5"
-              data-bs-toggle="modal" data-bs-target="#deleteBookModal">削除</button>
-      <button type="submit" name="action" value="save"
-              class="btn btn-secondary btn-lg px-5">保存</button>
-    </div>
-
-    {# 図書削除の確認モーダル #}
-    <div class="modal fade" id="deleteBookModal" tabindex="-1"
-         aria-labelledby="deleteBookModalLabel" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h2 class="modal-title fs-5" id="deleteBookModalLabel">図書を削除</h2>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
-          </div>
-          <div class="modal-body">
-            「{{ book.title }}」を削除します。よろしいですか？
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
-            <button type="submit" name="action" value="delete_book"
-                    class="btn btn-danger">削除する</button>
-          </div>
+    {# 紛失の確認 #}
+    <div class="modal fade" id="lostModal" tabindex="-1" aria-labelledby="lostModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{% url 'manager:rental_mark_lost' rental_id=rental.id %}" class="modal-content">
+                {% csrf_token %}
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="lostModalLabel">紛失</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">
+                        「{{ book.title }}」を紛失にします。<br>
+                        <span class="text-danger">蔵書の冊数が1冊減ります（現在 {{ book.total_copies }} 冊）。</span>
+                    </p>
+                    <label for="lost-reason" class="form-label">理由 <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="lost-reason" name="reason" rows="4"
+                              maxlength="{{ reason_max_length }}" required
+                              placeholder="例：本人から紛失したと連絡があったため"></textarea>
+                    <div class="form-text">{{ reason_max_length }}文字以内。記録として残ります。</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+                    <button type="submit" class="btn btn-danger">紛失にする</button>
+                </div>
+            </form>
         </div>
-      </div>
     </div>
-  </form>
+    {% endif %}
+
+    {# ===== Slack で通知を送る ===== #}
+    <section class="mt-5">
+        <h2 class="section-title mb-3"><i class="bi bi-chat-dots"></i> 通知</h2>
+
+        {% if rental.is_lending %}
+        <div class="card mb-4">
+            <div class="card-body">
+                {% if not slack_configured %}
+                    <div class="alert alert-warning mb-3">Slack の設定（SLACK_BOT_TOKEN）がないため、通知を送れません。</div>
+                {% elif not student.slack_id %}
+                    <div class="alert alert-warning mb-3">{{ student.student_name }} さんは Slack ID が未登録のため、通知を送れません。</div>
+                {% endif %}
+
+                <form method="post" action="{% url 'manager:rental_send_notice' rental_id=rental.id %}" id="notice-form">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="notice-preset" class="form-label">文面のひな形</label>
+                        <select class="form-select" id="notice-preset" name="notice_class">
+                            {% for preset in notice_presets %}
+                                <option value="{{ preset.id }}">{{ preset.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">選ぶと下の本文が入れ替わります。本文は自由に書き換えられます。</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="notice-text" class="form-label">本文 <span class="text-danger">*</span></label>
+                        <textarea class="form-control" id="notice-text" name="text" rows="5"
+                                  maxlength="{{ notice_max_length }}" required>{{ notice_presets.0.text }}</textarea>
+                        <div class="form-text">{{ student.student_name }} さんに Slack の DM で送ります（{{ notice_max_length }}文字以内）。</div>
+                    </div>
+                    <div class="text-end">
+                        <button type="submit" class="btn btn-primary px-4" id="notice-submit"
+                                {% if not slack_ready %}disabled{% endif %}>
+                            <i class="bi bi-send"></i> 送信
+                        </button>
+                    </div>
+                </form>
+                {{ notice_presets|json_script:"notice-presets" }}
+            </div>
+        </div>
+        {% endif %}
+
+        <h3 class="h6 fw-bold mb-2">送信履歴</h3>
+        <ul class="list-group notice-history">
+            {% for notice in notices %}
+                <li class="list-group-item">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="fw-semibold">{{ notice.notice_class.name }}</span>
+                        {% if notice.is_success %}
+                            <span class="badge text-bg-success">送信済み</span>
+                        {% else %}
+                            <span class="badge text-bg-danger">送信失敗</span>
+                        {% endif %}
+                        <span class="sub-text ms-auto">
+                            {{ notice.sent_at|date:"Y/n/j H:i" }}
+                            ・{% if notice.admin_user %}{{ notice.admin_user.email }}{% elif notice.text %}（削除されたユーザー）{% else %}自動通知{% endif %}
+                        </span>
+                    </div>
+                    {% if notice.text %}
+                        <div class="notice-text small">{{ notice.text }}</div>
+                    {% endif %}
+                </li>
+            {% empty %}
+                <li class="list-group-item text-center sub-text py-4">まだ通知は送っていません</li>
+            {% endfor %}
+        </ul>
+    </section>
 </main>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-  (function () {
-    var all = document.getElementById('select-all');
-    var checks = document.querySelectorAll('.tag-check');
-    if (!all) return;
-    all.addEventListener('change', function () {
-      checks.forEach(function (c) { c.checked = all.checked; });
-    });
-    checks.forEach(function (c) {
-      c.addEventListener('change', function () {
-        all.checked = Array.prototype.every.call(checks, function (x) { return x.checked; });
-      });
-    });
-  })();
-</script>
 {% endblock content %}
+
+{% block script %}
+<script>
+    (function () {
+        const form = document.getElementById("notice-form");
+        if (!form) return;
+        const presets = JSON.parse(document.getElementById("notice-presets").textContent);
+        const select = document.getElementById("notice-preset");
+        const textarea = document.getElementById("notice-text");
+        const button = document.getElementById("notice-submit");
+
+        // ひな形を選んだら本文を入れ替える（書きかけの本文があれば確認する）
+        let lastText = textarea.value;
+        select.addEventListener("change", function () {
+            const preset = presets.find(function (p) { return String(p.id) === select.value; });
+            if (!preset) return;
+            if (textarea.value.trim() && textarea.value !== lastText &&
+                !confirm("書きかけの本文を、ひな形の文面に置き換えます。よろしいですか？")) {
+                return;
+            }
+            textarea.value = preset.text;
+            lastText = preset.text;
+        });
+
+        // 送信前の確認と、二重送信の防止
+        form.addEventListener("submit", function (e) {
+            if (!confirm("{{ student.student_name|escapejs }} さんに Slack で通知を送ります。よろしいですか？")) {
+                e.preventDefault();
+                return;
+            }
+            button.disabled = true;
+            button.textContent = "送信中…";
+        });
+    })();
+</script>
+{% endblock script %}

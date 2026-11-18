@@ -24,7 +24,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library import slack
-from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
+from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
 
@@ -578,7 +578,182 @@ def rental_list(request):
 
 @admin_required
 def rental_detail(request, rental_id):
-    return render(request, "manager/rental_detail.html", {"rental_id": rental_id})
+    """貸出1件の詳細（見るだけ）。返却済み・紛失の貸出も開ける。"""
+    rental = get_object_or_404(
+        Rental.objects.select_related("book", "student__user", "student__department", "admin_user"),
+        pk=rental_id,
+    )
+
+    # 状態（貸出状況一覧と同じ基準）
+    today = timezone.localdate()
+    days_left = (rental.due_date - today).days  # 返却期限まであと何日（過ぎていればマイナス）
+    if rental.is_lost:
+        status, status_label = "lost", "紛失"
+    elif rental.return_date:
+        status, status_label = "returned", "返却済み"
+    elif days_left < 0:
+        status, status_label = "overdue", f"期限切れ（{-days_left}日超過）"
+    elif days_left <= SOON_DAYS:
+        status, status_label = "soon", "期限間近（今日まで）" if days_left == 0 else f"期限間近（あと{days_left}日）"
+    else:
+        status, status_label = "ok", f"貸出中（あと{days_left}日）"
+
+    return render(request, "manager/rental_detail.html", {
+        "rental": rental,
+        "book": rental.book,
+        "student": rental.student,
+        "status": status,
+        "status_label": status_label,
+        "reason_max_length": RENTAL_REASON_MAX_LENGTH,
+        # 通知
+        "notice_presets": _notice_presets(rental, today) if rental.is_lending else [],
+        "notice_max_length": NOTICE_TEXT_MAX_LENGTH,
+        "notices": rental.notices.select_related("notice_class", "admin_user").order_by("-sent_at", "-id"),
+        "slack_ready": slack.is_configured() and bool(rental.student.slack_id),
+        "slack_configured": slack.is_configured(),
+    })
+
+
+NOTICE_TEXT_MAX_LENGTH = 1000
+# 貸出詳細の通知フォームで選べる文面（通知種別のコード）。上から順に並ぶ
+NOTICE_PRESET_CODES = [NoticeClass.Code.MANUAL, NoticeClass.Code.DUE_SOON, NoticeClass.Code.OVERDUE]
+
+
+def _notice_presets(rental, today):
+    """通知フォームの「文面のひな形」。通知種別の通知文に、この貸出の値を入れたもの。"""
+    classes = {nc.code: nc for nc in NoticeClass.objects.filter(code__in=NOTICE_PRESET_CODES)}
+    days_left = (rental.due_date - today).days
+    presets = []
+    for code in NOTICE_PRESET_CODES:
+        nc = classes.get(code)
+        if nc is None:
+            continue
+        # {days} は期限超過なら「過ぎた日数」、それ以外は「残りの日数」（自動通知と同じ）
+        days = -days_left if code == NoticeClass.Code.OVERDUE else days_left
+        text = render_notice_text(
+            nc, name=rental.student.student_name, title=rental.book.title,
+            due_date=f"{rental.due_date:%Y/%m/%d}", days=days,
+        )
+        presets.append({"id": nc.id, "name": nc.name, "text": text})
+    return presets
+
+
+@admin_required
+@require_POST
+def rental_send_notice(request, rental_id):
+    """管理者が書いた本文を、借りている生徒に Slack の DM で送り、送信履歴（Notice）に残す。"""
+    rental = get_object_or_404(Rental.objects.select_related("student", "book"), pk=rental_id)
+    back = redirect("manager:rental_detail", rental_id=rental_id)
+
+    text = request.POST.get("text", "").strip()
+    if not text:
+        messages.error(request, "通知の本文を入力してください。")
+        return back
+    if len(text) > NOTICE_TEXT_MAX_LENGTH:
+        messages.error(request, f"通知の本文は{NOTICE_TEXT_MAX_LENGTH}文字以内で入力してください。")
+        return back
+    if not rental.is_lending:
+        messages.error(request, "この貸出はすでに返却済みか紛失になっているため、通知は送れません。")
+        return back
+    if not slack.is_configured():
+        messages.error(request, "Slack の設定（SLACK_BOT_TOKEN）がないため、通知を送れません。")
+        return back
+    if not rental.student.slack_id:
+        messages.error(request, f"{rental.student.student_name} さんは Slack ID が未登録のため、通知を送れません。")
+        return back
+
+    # 選んだひな形の種別で記録する（自由入力や想定外の値なら「個別通知」）
+    class_id = request.POST.get("notice_class", "")
+    notice_class = None
+    if class_id.isdigit():
+        notice_class = NoticeClass.objects.filter(pk=class_id, code__in=NOTICE_PRESET_CODES).first()
+    notice_class = notice_class or NoticeClass.objects.filter(code=NoticeClass.Code.MANUAL).first()
+    if notice_class is None:
+        messages.error(request, "通知種別「個別通知」がありません。python manage.py migrate を実行してください。")
+        return back
+
+    try:
+        slack.send_dm(rental.student.slack_id, text)
+        success = True
+    except slack.SlackError:
+        success = False
+
+    Notice.objects.create(
+        student=rental.student, notice_class=notice_class, rental=rental,
+        is_success=success, text=text, admin_user=request.user,
+    )
+    if success:
+        messages.success(request, f"{rental.student.student_name} さんに Slack で通知を送りました。")
+    else:
+        messages.error(request, "Slack への送信に失敗しました。時間をおいてもう一度お試しください（履歴には失敗として残ります）。")
+    return back
+
+
+RENTAL_REASON_MAX_LENGTH = 500
+
+
+def _get_rental_reason(request, rental_id):
+    """POSTされた理由を取り出す。空や長すぎるときはエラーを出して None を返す。"""
+    reason = request.POST.get("reason", "").strip()
+    if not reason:
+        messages.error(request, "理由を入力してください。")
+        return None
+    if len(reason) > RENTAL_REASON_MAX_LENGTH:
+        messages.error(request, f"理由は{RENTAL_REASON_MAX_LENGTH}文字以内で入力してください。")
+        return None
+    return reason
+
+
+@admin_required
+@require_POST
+def rental_force_return(request, rental_id):
+    """管理者による強制返却。返却日を今日にして、理由と処理した管理者を記録する。"""
+    reason = _get_rental_reason(request, rental_id)
+    if reason is None:
+        return redirect("manager:rental_detail", rental_id=rental_id)
+
+    with transaction.atomic():
+        rental = get_object_or_404(Rental.objects.select_for_update(), pk=rental_id)
+        if not rental.is_lending:
+            messages.error(request, "この貸出はすでに返却済みか紛失になっています。")
+            return redirect("manager:rental_detail", rental_id=rental_id)
+
+        # 貸出日より前の日付は入れられない（日付を後から直したデータなど）ので、そのときは貸出日にする
+        rental.return_date = max(timezone.localdate(), rental.checkout_date)
+        rental.admin_reason = reason
+        rental.admin_user = request.user
+        rental.admin_processed_at = timezone.now()
+        rental.save(update_fields=["return_date", "admin_reason", "admin_user", "admin_processed_at"])
+
+    messages.success(request, "強制返却しました。")
+    return redirect("manager:rental_detail", rental_id=rental_id)
+
+
+@admin_required
+@require_POST
+def rental_mark_lost(request, rental_id):
+    """紛失にする。その本の冊数を1冊減らし、理由と処理した管理者を記録する。"""
+    reason = _get_rental_reason(request, rental_id)
+    if reason is None:
+        return redirect("manager:rental_detail", rental_id=rental_id)
+
+    with transaction.atomic():
+        rental = get_object_or_404(Rental.objects.select_for_update(), pk=rental_id)
+        if not rental.is_lending:
+            messages.error(request, "この貸出はすでに返却済みか紛失になっています。")
+            return redirect("manager:rental_detail", rental_id=rental_id)
+
+        rental.is_lost = True
+        rental.admin_reason = reason
+        rental.admin_user = request.user
+        rental.admin_processed_at = timezone.now()
+        rental.save(update_fields=["is_lost", "admin_reason", "admin_user", "admin_processed_at"])
+
+        # 紛失した1冊は蔵書から減らす（0冊より少なくはしない）
+        Book.objects.filter(pk=rental.book_id, total_copies__gt=0).update(total_copies=F("total_copies") - 1)
+
+    messages.success(request, "紛失にしました。蔵書の冊数を1冊減らしました。")
+    return redirect("manager:rental_detail", rental_id=rental_id)
 
 
 REPORT_FILTERS = ("unseen", "seen")

@@ -8,17 +8,6 @@
         background-color: #ffffff;
     }
 
-    .page-container {
-        max-width: 800px;
-        margin: 40px auto;
-        padding: 0 15px;
-    }
-
-    .page-title {
-        font-weight: 700;
-        font-size: 1.5rem;
-    }
-
     .book-list .list-group-item:hover {
         background-color: var(--bs-tertiary-bg);
     }
@@ -46,9 +35,9 @@
 {% block content %}
 <div class="page-container">
 
-    <h1 class="page-title mb-4">
-        <i class="bi bi-book me-2"></i>本一覧
-    </h1>
+    <div class="page-header">
+        <h1 class="page-title"><i class="bi bi-book"></i>本一覧</h1>
+    </div>
 
     <!-- 検索・追加 -->
     <div class="card shadow-sm border-0 mb-4">
