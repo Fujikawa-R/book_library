@@ -62,3 +62,54 @@ class SignUpForm(BaseUserCreationForm):
             enrollment_year=self.cleaned_data["enrollment_year"],
         )
         return user
+
+class AdminSignUpForm(BaseUserCreationForm):
+    """管理者アカウントの作成。パスワードの確認・検証は BaseUserCreationForm が行う。"""
+
+    class Meta:
+        model = User
+        fields = ("email",)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError("このメールアドレスはすでに登録されています。")
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.role = User.Role.ADMIN
+        user.is_staff = True
+        user.is_superuser = True  # UserManager.create_superuser と同じ
+        user.save()
+        return user
+
+
+class LenderSignUpForm(BaseUserCreationForm):
+    """貸借用PCアカウントの作成。メールアドレスは PC番号から自動で決める。"""
+
+    number = forms.IntegerField(label="PC番号", min_value=1)
+
+    field_order = ["number", "password1", "password2"]
+
+    class Meta:
+        model = User
+        fields = ()
+
+    @staticmethod
+    def lender_email(number):
+        # UserManager.create_lender と同じ規則（.invalid は実在しない予約ドメイン）
+        return f"lender{number}@lender.invalid"
+
+    def clean_number(self):
+        number = self.cleaned_data["number"]
+        if User.objects.filter(email=self.lender_email(number)).exists():
+            raise forms.ValidationError("このPC番号はすでに登録されています。")
+        return number
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.email = self.lender_email(self.cleaned_data["number"])
+        user.role = User.Role.LENDER
+        user.save()
+        return user
