@@ -10,6 +10,7 @@ from django.utils import timezone
 from accounts.models import Student, TransactionQR 
 from library.models import AdminNotice, Book, NoticeClass, Rental
 from django.urls import reverse
+from .decorators import lender_required
 
 import json
 
@@ -21,18 +22,22 @@ SCAN_TITLES = {
     "return": "返却する本のISBNを読み込んでください",
 }
 
+@lender_required
 def standby(request):
     return render(request, "lender/await.html")
 
+@lender_required
 def isbn_scan(request, mode):
     return render(request, "lender/isbn_scan.html", {
         "mode": mode,
         "page_title": SCAN_TITLES[mode],
     })
 
+@lender_required
 def qr_scan(request, mode):
     return render(request, "lender/qr_scan.html", {"mode": mode})
 
+@lender_required
 def finish(request):
     mode = request.GET.get("mode")
     if mode not in ("loan", "return"):
