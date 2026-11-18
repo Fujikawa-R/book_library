@@ -111,6 +111,9 @@
 {% endblock style %}
 
 
+{# お知らせはこの画面の中で表示するので、共通の表示は出さない #}
+{% block messages %}{% endblock messages %}
+
 {% block content %}
 <div class="page-container">
 
