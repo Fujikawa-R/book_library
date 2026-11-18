@@ -194,7 +194,7 @@ class NoticeClassCodeTests(TestCase):
     def test_seeded_after_migrate(self):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
-        self.assertEqual(codes, {"due_soon", "overdue", "graduation"})
+        self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
 
     @override_settings(SLACK_BOT_TOKEN="xoxb-test")
@@ -227,7 +227,7 @@ class EnsureNoticeClassesTests(TestCase):
         self.assertEqual(NoticeDate.objects.filter(notice_class__code="graduation").count(), 1)
         # もう一度呼んでも増えない
         self.assertEqual(ensure_notice_classes(apps), 0)
-        self.assertEqual(NoticeClass.objects.exclude(code=None).count(), 3)
+        self.assertEqual(NoticeClass.objects.exclude(code=None).count(), 4)
 
     def test_adopts_row_with_same_name(self):
         from django.apps import apps
