@@ -24,7 +24,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library import slack
-from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, Tag
+from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
 
