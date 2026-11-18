@@ -8,7 +8,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from accounts.models import Student, TransactionQR 
-from library.models import Book, Rental 
+from library.models import AdminNotice, Book, NoticeClass, Rental
 from django.urls import reverse
 
 import json
@@ -200,8 +200,13 @@ def _register_loans(student, isbns):
         if lent.get(book.id, 0) >= book.total_copies:
             raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
 
+    notice_class = NoticeClass.objects.filter(name="貸出").first()
     for book in books:
-        Rental.objects.create(student=student, book=book)
+        rental = Rental.objects.create(student=student, book=book)
+        if notice_class:
+            AdminNotice.objects.get_or_create(
+                notice_class=notice_class, student=student, rental=rental
+            )
 
 def _register_returns(student, isbns):
     rows = list(
@@ -214,7 +219,15 @@ def _register_returns(student, isbns):
         titles = Book.objects.filter(isbn__in=not_borrowed).values_list("title", flat=True)
         raise ValueError("借りていない本が含まれています：" + "、".join(titles))
 
-    Rental.objects.filter(pk__in=[pk for pk, _ in rows]).update(return_date=timezone.localdate())
+    rental_ids = [pk for pk, _ in rows]
+    Rental.objects.filter(pk__in=rental_ids).update(return_date=timezone.localdate())
+
+    notice_class = NoticeClass.objects.filter(name="返却").first()
+    if notice_class:
+        for rental in Rental.objects.filter(pk__in=rental_ids):
+            AdminNotice.objects.get_or_create(
+                notice_class=notice_class, student=student, rental=rental
+            )
 
 @require_POST
 def auth_submit(request, mode):

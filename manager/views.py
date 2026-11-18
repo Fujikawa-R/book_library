@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
@@ -23,7 +23,7 @@ from django.db.models import F
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
-from library.models import Book, BookTag, Report, Review, Tag
+from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, Tag
 from .decorators import admin_required
 from .models import Loan
 
@@ -530,39 +530,45 @@ def rental_list(request):
 
     status = request.GET.get("status", "")
     if status not in LOAN_STATUSES:
-        status = ""  # 想定外の値は「すべて」に戻す
-
-    if order == "asc":
-        ordering = ("loaned_on", "id")      # 古い順
-    else:
-        ordering = ("-loaned_on", "-id")    # 新着順
+        status = ""
 
     today = timezone.localdate()
     soon_limit = today + timedelta(days=SOON_DAYS)
 
-    loans = (
-        Loan.objects.filter(returned_on__isnull=True)  # 貸出中のみ
+    rentals = (
+        Rental.objects.filter(return_date__isnull=True, is_lost=False)  # 貸出中のみ
         .select_related("student", "book")
     )
 
-    # 状態での絞り込み（アイコンの判定と同じ条件）
     if status == "overdue":
-        loans = loans.filter(due_on__lt=today)
+        rentals = rentals.filter(due_date__lt=today)
     elif status == "soon":
-        loans = loans.filter(due_on__gte=today, due_on__lte=soon_limit)
+        rentals = rentals.filter(due_date__gte=today, due_date__lte=soon_limit)
     elif status == "ok":
-        loans = loans.filter(due_on__gt=soon_limit)
+        rentals = rentals.filter(due_date__gt=soon_limit)
 
-    loans = loans.order_by(*ordering)
+    if order == "asc":
+        rentals = rentals.order_by("checkout_date", "id")
+    else:
+        rentals = rentals.order_by("-checkout_date", "-id")
 
-    paginator = Paginator(loans, 20)                   # 1ページ20件
+    paginator = Paginator(rentals, 20)
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    # loan.status は Loan モデルのプロパティをそのまま使う（ここでは代入しない）
+    # テンプレートが使う項目名（loaned_on / due_on / status）に合わせて付ける
+    for r in page_obj:
+        r.loaned_on = r.checkout_date
+        r.due_on = r.due_date
+        if r.due_date < today:
+            r.status = "overdue"
+        elif r.due_date <= soon_limit:
+            r.status = "soon"
+        else:
+            r.status = "ok"
+
     return render(request, "manager/rental_list.html", {
         "page_obj": page_obj,
         "paginator": paginator,
-        "loans": page_obj.object_list,
         "order": order,
         "status": status,
     })
@@ -639,9 +645,87 @@ def report_set_seen(request, report_id):
     return redirect("manager:report_detail", report_id=report_id)
 
 
-@admin_required
 def notice_list(request):
-    return render(request, "manager/notice_list.html")
+    qs = AdminNotice.objects.select_related("notice_class", "student", "rental__book")
+
+    # 絞り込み条件を取り出す
+    only_rental = request.GET.get("filter") == "rental"
+    only_unread = request.GET.get("unread") == "1"
+    date_from = request.GET.get("from", "").strip()
+    date_to = request.GET.get("to", "").strip()
+
+    if only_rental:
+        qs = qs.filter(notice_class__name__contains="貸出")
+    if only_unread:
+        qs = qs.filter(is_seen=False)
+    # 日付は YYYY-MM-DD の形だけ受け付ける（不正な値は無視）
+    if date_from:
+        try:
+            qs = qs.filter(created_at__date__gte=date.fromisoformat(date_from))
+        except ValueError:
+            date_from = ""
+    if date_to:
+        try:
+            qs = qs.filter(created_at__date__lte=date.fromisoformat(date_to))
+        except ValueError:
+            date_to = ""
+
+    # 並び替え（新着順 / 古い順）
+    order = request.GET.get("order", "new")
+    if order != "old":
+        order = "new"
+    qs = qs.order_by("created_at" if order == "old" else "-created_at")
+
+    page_obj = Paginator(qs, PER_PAGE).get_page(request.GET.get("page"))
+
+    # ページ送りで引き継ぐ条件（order と page 以外）
+    params = {}
+    if only_rental:
+        params["filter"] = "rental"
+    if only_unread:
+        params["unread"] = "1"
+    if date_from:
+        params["from"] = date_from
+    if date_to:
+        params["to"] = date_to
+
+    def query(**changes):
+        p = {**params, "order": order, **changes}
+        p = {k: v for k, v in p.items() if v is not None}
+        return urlencode(p)
+    
+    overdue_rentals = (
+    Rental.objects.filter(
+        return_date__isnull=True, is_lost=False,
+        due_date__lt=timezone.localdate(),
+    )
+    .select_related("student", "book")
+    .order_by("due_date")
+)
+
+    return render(request, "manager/notice_list.html", {
+        "page_obj": page_obj,
+        "overdue_rentals": overdue_rentals,
+        "only_rental": only_rental,
+        "only_unread": only_unread,
+        "date_from": date_from,
+        "date_to": date_to,
+        "order": order,
+        "q_refresh": query(page=page_obj.number),
+        "q_prev": query(page=page_obj.previous_page_number()) if page_obj.has_previous() else "",
+        "q_next": query(page=page_obj.next_page_number()) if page_obj.has_next() else "",
+        "q_unread": query(unread=None if only_unread else "1"),
+        "q_rental": query(filter=None if only_rental else "rental"),
+        "q_order": query(order="new" if order == "old" else "old"),
+    })
+
+@require_POST
+def notice_mark_seen(request, notice_id):
+    AdminNotice.objects.filter(pk=notice_id).update(is_seen=True)
+    next_url = request.POST.get("next", "")
+    if not next_url.startswith("/manager/notices/"):
+        next_url = "/manager/notices/"
+    return redirect(next_url)
 
 
 @admin_required
