@@ -25,7 +25,6 @@ from django.views.decorators.http import require_http_methods
  
 from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, Tag
 from .decorators import admin_required
-from .models import Loan
 
 # このファイルのビューはすべて管理者専用（@admin_required）
 
