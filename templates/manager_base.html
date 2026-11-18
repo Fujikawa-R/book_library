@@ -150,6 +150,10 @@
   </select>
 </div>
 
+  <a href="{% url "phone:mypage" %}" class="app-header__logout-btn text-decoration-none">
+    <i class="bi bi-phone"></i><span class="app-header__logout-text">マイページ</span>
+  </a>
+
   <form class="app-header__logout" method="post" action="{% url 'manager:logout' %}">
     {% csrf_token %}
     <button type="submit" class="app-header__logout-btn" onclick="return confirm('ログアウトしますか？');">
