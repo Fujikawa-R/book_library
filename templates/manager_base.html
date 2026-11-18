@@ -120,6 +120,121 @@
       display: none;
     }
   }
+
+  /* スマホ: ヘッダーを1行に収める（メニューは縮められるようにし、ボタンはアイコンだけ） */
+  @media (max-width: 576px) {
+    .app-header {
+      gap: .5rem;
+      padding: 0 .75rem;
+    }
+    .app-header__title {
+      flex-shrink: 0;
+      font-size: 1.15rem;
+      gap: .35rem;
+      letter-spacing: 0;
+    }
+    .app-header__actions {
+      flex: 1;
+      min-width: 0;
+      justify-content: flex-end;
+      gap: .5rem;
+    }
+    .app-header__menu {
+      flex: 0 1 170px;
+      min-width: 6.5rem;
+      width: auto;
+    }
+    .app-header__select {
+      padding: 0 1.9rem 0 .6rem;
+      font-size: .9rem;
+      text-overflow: ellipsis;
+    }
+    .app-header__menu::after {
+      right: .4rem;
+    }
+    .app-header__logout-btn {
+      padding: 0 .65rem;
+    }
+
+    .page-container {
+      padding-top: 1.25rem;
+    }
+    .page-title {
+      font-size: 1.3rem;
+    }
+    .flash-messages {
+      top: 68px;
+    }
+  }
+
+  /* ===== 各画面の共通レイアウト =====
+     どの画面もタイトルが同じ位置に来るように、幅・上の余白・タイトル行の高さをそろえる。
+     <main class="page-container">
+       <div class="page-header">
+         <h1 class="page-title"><i class="bi ..."></i>タイトル</h1>
+         <div class="page-header-actions">右側のボタン（戻る・更新など）</div>
+       </div>
+       ...中身...
+     </main> */
+  /* スクロールバーの有無で中身が左右にずれないように、いつもスクロールバーの場所を空けておく */
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  .page-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2rem 1rem 3rem;
+  }
+
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    min-height: 2.5rem;  /* ボタンの有無・大きさでタイトルの高さが変わらないように */
+    margin-bottom: 1.5rem;
+  }
+
+  .page-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    min-height: 2.5rem;  /* 右のボタンが下の行に回り込んでも、タイトルの位置が変わらないように */
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .page-title .badge {
+    font-size: .9rem;
+    font-weight: 600;
+  }
+
+  .page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-left: auto;
+  }
+
+  /* 処理結果のお知らせ。画面の上に重ねて出すので、タイトルの位置がずれない */
+  .flash-messages {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1080;
+    width: min(560px, calc(100% - 2rem));
+  }
+
+  .flash-messages .alert {
+    box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .15);
+  }
 </style>
 {% block style %}{% endblock style %}
   <title>{% block title %}{% endblock title %}</title>
@@ -163,10 +278,10 @@
 </div>
 </header>
 {# 処理結果のお知らせ（「追加しました」など）。出さないと次に開いた別の画面に残って出てしまうので、ここで必ず表示する。 #}
-{# 自分の好きな位置に出したい画面は {% block messages %}{% endblock messages %} で上書きして、その画面内で表示する。 #}
+{# 画面の上に重ねて表示し、成功・お知らせは数秒で自動で消える（エラーと注意は × で閉じるまで残る）。 #}
 {% block messages %}
 {% if messages %}
-<div class="container pt-3">
+<div class="flash-messages">
   {% for message in messages %}
   <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show mb-2" role="alert">
     {{ message }}
@@ -178,6 +293,12 @@
 {% endblock messages %}
 {% block content %}{% endblock content %}
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // 成功・お知らせのメッセージは5秒で閉じる
+  document.querySelectorAll(".flash-messages .alert-success, .flash-messages .alert-info").forEach(function (el) {
+    setTimeout(function () { bootstrap.Alert.getOrCreateInstance(el).close(); }, 5000);
+  });
+</script>
 {% block script %}{% endblock script %}
 </body>
 </html>

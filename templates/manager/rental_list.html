@@ -8,17 +8,6 @@
         background-color: #ffffff;
     }
 
-    .page-container {
-        max-width: 800px;
-        margin: 40px auto;
-        padding: 0 15px;
-    }
-
-    .page-title {
-        font-weight: 700;
-        font-size: 1.5rem;
-    }
-
     .loan-list .list-group-item:hover {
         background-color: var(--bs-tertiary-bg);
     }
@@ -46,6 +35,33 @@
         white-space: nowrap;
         line-height: 1.5;
     }
+
+    /* スマホでは日付を書名の下に回して、書名の幅を広く取る */
+    @media (max-width: 576px) {
+        .loan-list .list-group-item {
+            flex-wrap: wrap;
+            row-gap: .25rem !important;
+        }
+        .loan-list .list-group-item > .min-w-0 {
+            flex: 1 1 0;  /* 長い書名でもアイコンの横に収める */
+        }
+        .loan-list .loan-dates {
+            width: 100%;
+            padding-left: 2.5rem;  /* アイコン（1.5rem）＋すき間（1rem）の分ずらして書名とそろえる */
+            text-align: left !important;
+            white-space: normal;   /* 幅が足りなければ「返却期限」を次の行へ */
+        }
+        .loan-list .loan-dates br {
+            display: none;
+        }
+        .loan-list .loan-dates .date-sep {
+            display: inline;
+        }
+    }
+
+    .loan-dates .date-sep {
+        display: none;
+    }
 </style>
 {% endblock style %}
 
@@ -53,9 +69,9 @@
 {% block content %}
 <div class="page-container">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="page-title mb-0">
-            <i class="bi bi-journal-bookmark me-2"></i>貸出状況一覧
+    <div class="page-header">
+        <h1 class="page-title">
+            <i class="bi bi-journal-bookmark"></i>貸出状況一覧
         </h1>
         <a href="?order={{ order }}&status={{ status }}&page={{ page_obj.number }}" class="btn btn-primary">
             <i class="bi bi-arrow-clockwise me-1"></i>更新
@@ -123,7 +139,7 @@
                     </div>
 
                     <div class="loan-dates text-end">
-                        貸出日：{{ loan.loaned_on|date:"Y/n/j" }}<br>
+                        貸出日：{{ loan.loaned_on|date:"Y/n/j" }}<br><span class="date-sep">　</span>
                         返却期限：{{ loan.due_on|date:"Y/n/j" }}
                     </div>
                 </li>

@@ -39,9 +39,17 @@
         <div class="row justify-content-center align-items-center mb-4">
             <label for="password" class="fs-4 col-4 col-sm-3 text-end">パスワード</label>
             <div class="col-7 col-sm-5">
-                <input type="password" id="password" name="password"
-                       class="form-control form-control-lg rounded-0 border-danger-subtle"
-                       autocomplete="current-password" required>
+                <div class="input-group input-group-lg">
+                    <input type="password" id="password" name="password"
+                           class="form-control rounded-0 border-danger-subtle"
+                           autocomplete="current-password" required>
+                    <!-- パスワードの表示/非表示の切り替え -->
+                    <button type="button" id="passwordToggle"
+                            class="btn btn-outline-secondary rounded-0 border-danger-subtle"
+                            aria-label="パスワードを表示" aria-pressed="false" title="パスワードを表示">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
             </div>
         </div>
         <div class="row justify-content-center mt-4">
@@ -89,6 +97,25 @@
     // 二重送信を防ぐ
     document.getElementById("qrForm").addEventListener("submit", () => {
         qrInput.readOnly = true;
+    });
+
+    // パスワードの表示/非表示を切り替える
+    const passwordInput = document.getElementById("password");
+    const passwordToggle = document.getElementById("passwordToggle");
+    passwordToggle.addEventListener("click", () => {
+        const show = passwordInput.type === "password";
+        passwordInput.type = show ? "text" : "password";
+        passwordToggle.querySelector("i").className = show ? "bi bi-eye-slash" : "bi bi-eye";
+        const label = show ? "パスワードを隠す" : "パスワードを表示";
+        passwordToggle.setAttribute("aria-label", label);
+        passwordToggle.title = label;
+        passwordToggle.setAttribute("aria-pressed", String(show));
+        passwordInput.focus();
+    });
+
+    // 送信するときは必ず隠した状態に戻す（ブラウザに平文として残さないため）
+    document.getElementById("LoginForm").addEventListener("submit", () => {
+        passwordInput.type = "password";
     });
 
     document.getElementById("cancelBtn").addEventListener("click", () => {
