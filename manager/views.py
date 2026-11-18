@@ -23,7 +23,9 @@ from django.db.models import F
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
-from library.models import AdminNotice, Book, BookTag, Rental, Report, Review, SiteSetting, Tag
+from library import slack
+from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
+from library.notices import _render as render_notice_text
 from .decorators import admin_required
 
 # このファイルのビューはすべて管理者専用（@admin_required）
