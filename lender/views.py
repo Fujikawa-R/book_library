@@ -177,18 +177,19 @@ def _auth_by_qr(raw):
     return qr.student
 
 def _register_loans(student, isbns):
+    # 貸出中 = 返却日がなく、紛失でもない貸出（紛失にした貸出は数えない）
     # 同時操作で在庫が食い違わないよう、対象の本をロックして取得する
     books = list(Book.objects.select_for_update().filter(isbn__in=isbns))
     if len(books) != len(isbns):
         raise ValueError("蔵書に登録されていない本があります")
 
     lent = dict(
-        Rental.objects.filter(book__in=books, return_date__isnull=True)
+        Rental.objects.filter(book__in=books, return_date__isnull=True, is_lost=False)
         .values_list("book_id")
         .annotate(n=Count("id"))
     )
     already = set(
-        Rental.objects.filter(student=student, book__in=books, return_date__isnull=True)
+        Rental.objects.filter(student=student, book__in=books, return_date__isnull=True, is_lost=False)
         .values_list("book_id", flat=True)
     )
 
@@ -210,7 +211,7 @@ def _register_loans(student, isbns):
 
 def _register_returns(student, isbns):
     rows = list(
-        Rental.objects.filter(student=student, book__isbn__in=isbns, return_date__isnull=True)
+        Rental.objects.filter(student=student, book__isbn__in=isbns, return_date__isnull=True, is_lost=False)
         .values_list("pk", "book__isbn")
     )
     borrowed = {isbn for _, isbn in rows}
