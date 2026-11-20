@@ -39,4 +39,8 @@ urlpatterns = [
     path("notices/<int:notice_id>/seen/", views.notice_mark_seen, name="notice_mark_seen"),
     path("user-notices/", views.user_notice_list, name="user_notice_list"),
     path("user-notices/texts/", views.user_notice_text_list, name="user_notice_text_list"),
+    # システム設定
+    path("settings/", views.site_setting, name="site_setting"),
+    # 管理者・貸借用PCのアカウント作成
+    path("admin-signup/", views.admin_signup, name="admin_signup"),
 ]

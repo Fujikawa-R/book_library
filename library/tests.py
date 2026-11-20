@@ -340,3 +340,96 @@ class NoticeDateValidationTests(TestCase):
         due_soon = notices.get_notice_class(notices.DUE_SOON)
         self.assertEqual(self.error_fields(notice_class=due_soon, notice_month=4, notice_day=1),
                          {"notice_class"})
+
+
+from django.test import TestCase  # noqa: E402
+from django.urls import reverse  # noqa: E402
+
+from accounts.models import User  # noqa: E402
+from library.models import Book, BookTag, Review, SiteSetting, Tag  # noqa: E402
+from library.tags import sync_book_tags_from_reviews  # noqa: E402
+
+THRESHOLD = 3
+
+
+class SyncBookTagsFromReviewsTests(TestCase):
+    def setUp(self):
+        SiteSetting.objects.create(book_tag_review_threshold=THRESHOLD)
+        self.book = Book.objects.create(title="テスト本", isbn="9784000000001")
+        self.tag = Tag.objects.create(name="泣ける")
+        self.admins = [
+            User.objects.create_user(f"admin{i}@example.com", "pass", role=User.Role.ADMIN)
+            for i in range(THRESHOLD)
+        ]
+
+    def review(self, user, tags=(), is_active=True):
+        r = Review.objects.create(book=self.book, admin_user=user, point=4, is_active=is_active)
+        r.tags.set(tags)
+        return r
+
+    def test_not_added_below_threshold(self):
+        for user in self.admins[:-1]:
+            self.review(user, [self.tag])
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [])
+        self.assertFalse(BookTag.objects.filter(book=self.book).exists())
+
+    def test_added_at_threshold(self):
+        for user in self.admins:
+            self.review(user, [self.tag])
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [self.tag])
+        self.assertTrue(BookTag.objects.filter(book=self.book, tag=self.tag, is_active=True).exists())
+
+    def test_inactive_reviews_not_counted(self):
+        for user in self.admins[:-1]:
+            self.review(user, [self.tag])
+        self.review(self.admins[-1], [self.tag], is_active=False)
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [])
+
+    def test_tag_removed_by_manager_is_not_restored(self):
+        BookTag.objects.create(book=self.book, tag=self.tag, is_active=False)
+        for user in self.admins:
+            self.review(user, [self.tag])
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [])
+        self.assertFalse(BookTag.objects.get(book=self.book, tag=self.tag).is_active)
+
+    def test_posting_review_adds_book_tag(self):
+        for user in self.admins[:-1]:
+            self.review(user, [self.tag])
+        self.client.force_login(self.admins[-1])
+        res = self.client.post(
+            reverse("phone:book_detail", args=[self.book.isbn]),
+            {"point": "5", "comment": "", "tags": [str(self.tag.pk)]},
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(BookTag.objects.filter(book=self.book, tag=self.tag, is_active=True).exists())
+        res = self.client.get(reverse("phone:book_detail", args=[self.book.isbn]))
+        self.assertContains(res, "#泣ける")
+
+    def test_threshold_from_manager_setting(self):
+        self.review(self.admins[0], [self.tag])
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [])
+        setting = SiteSetting.load()
+        setting.book_tag_review_threshold = 1
+        setting.save()
+        self.assertEqual(sync_book_tags_from_reviews(self.book), [self.tag])
+
+
+class SiteSettingViewTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.url = reverse("manager:site_setting")
+
+    def test_default_is_one(self):
+        self.assertEqual(SiteSetting.load().book_tag_review_threshold, 1)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_save(self):
+        res = self.client.post(self.url, {"book_tag_review_threshold": "5"})
+        self.assertRedirects(res, self.url, fetch_redirect_response=False)
+        self.assertEqual(SiteSetting.load().book_tag_review_threshold, 5)
+
+    def test_invalid_value_not_saved(self):
+        for bad in ("0", "abc", "101"):
+            self.client.post(self.url, {"book_tag_review_threshold": bad})
+        self.assertEqual(SiteSetting.load().book_tag_review_threshold, 1)

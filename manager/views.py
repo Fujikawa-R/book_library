@@ -24,10 +24,10 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library import slack
-from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, Tag
+from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
-
+from accounts.forms import AdminSignUpForm, LenderSignUpForm
 # このファイルのビューはすべて管理者専用（@admin_required）
 
 
@@ -1043,3 +1043,61 @@ def report_delete_review(request, report_id):
 
     messages.success(request, "口コミを削除しました。")
     return redirect("manager:report_detail", report_id=report_id)
+
+@admin_required
+def site_setting(request):
+    """システム設定（本のタグにする口コミ件数など）。"""
+    setting = SiteSetting.load()
+    field = SiteSetting._meta.get_field("book_tag_review_threshold")
+    min_value, max_value = 1, 100
+
+    if request.method == "POST":
+        raw = request.POST.get("book_tag_review_threshold", "").strip()
+        try:
+            value = int(raw)
+        except ValueError:
+            value = None
+        if value is None or not min_value <= value <= max_value:
+            messages.error(request, f"口コミ件数は{min_value}〜{max_value}の整数で入力してください。")
+        else:
+            setting.book_tag_review_threshold = value
+            setting.save()
+            messages.success(request, "設定を保存しました。")
+        return redirect("manager:site_setting")
+
+    return render(request, "manager/site_setting.html", {
+        "setting": setting,
+        "help_text": field.help_text,
+        "min_value": min_value,
+        "max_value": max_value,
+    })
+
+@admin_required
+@require_http_methods(["GET", "POST"])
+def admin_signup(request):
+    """管理者 / 貸借用PC のアカウント作成。1ページに2つのフォームを置き、送られた種別のほうだけ処理する。"""
+    account_type = request.POST.get("account_type") if request.method == "POST" else "admin"
+    if account_type not in ("admin", "lender"):
+        account_type = "admin"
+
+    is_post = request.method == "POST"
+    admin_form = AdminSignUpForm(request.POST if is_post and account_type == "admin" else None, prefix="admin")
+    lender_form = LenderSignUpForm(request.POST if is_post and account_type == "lender" else None, prefix="lender")
+    form = admin_form if account_type == "admin" else lender_form
+
+    if is_post and form.is_valid():
+        try:
+            with transaction.atomic():
+                user = form.save()
+        except IntegrityError:
+            # チェック後に同じアカウントが作られた場合など
+            messages.error(request, "アカウントを作成できませんでした。すでに登録されている可能性があります。")
+        else:
+            messages.success(request, f"アカウントを作成しました（{user.email}）。")
+            return redirect("manager:admin_signup")
+
+    return render(request, "manager/admin_signup.html", {
+        "admin_form": admin_form,
+        "lender_form": lender_form,
+        "account_type": account_type,
+    }, status=400 if is_post else 200)

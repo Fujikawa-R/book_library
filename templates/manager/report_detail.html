@@ -8,17 +8,6 @@
         background-color: #ffffff;
     }
 
-    .page-container {
-        max-width: 800px;
-        margin: 40px auto;
-        padding: 0 15px;
-    }
-
-    .page-title {
-        font-weight: 700;
-        font-size: 1.5rem;
-    }
-
     /* 通報内容の表 */
     .report-table {
         table-layout: fixed;
@@ -79,6 +68,20 @@
         min-width: 8rem;
     }
 
+    /* スマホでは3つのボタンを横幅いっぱいに等分する */
+    @media (max-width: 576px) {
+        .report-actions {
+            gap: .5rem !important;
+        }
+        .report-actions form {
+            flex: 1;
+        }
+        .report-actions .btn {
+            width: 100%;
+            min-width: 0;
+        }
+    }
+
     .btn-unseen {
         background-color: #22c55e;
         border-color: #22c55e;
@@ -111,31 +114,22 @@
 {% endblock style %}
 
 
-{# お知らせはこの画面の中で表示するので、共通の表示は出さない #}
-{% block messages %}{% endblock messages %}
-
 {% block content %}
 <div class="page-container">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="page-title mb-0">
-            <i class="bi bi-flag me-2"></i>通報詳細
+    <div class="page-header">
+        <h1 class="page-title">
+            <i class="bi bi-flag"></i>通報詳細
             {% if report.is_seen %}
-                <span class="badge text-bg-secondary fs-6 align-middle">既読</span>
+                <span class="badge text-bg-secondary">既読</span>
             {% else %}
-                <span class="badge text-bg-danger fs-6 align-middle">未読</span>
+                <span class="badge text-bg-danger">未読</span>
             {% endif %}
         </h1>
         <a href="{% url 'manager:report_list' %}" class="btn btn-outline-secondary">
             <i class="bi bi-arrow-left me-1"></i>一覧に戻る
         </a>
     </div>
-
-    {% for message in messages %}
-        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %}" role="alert">
-            {{ message }}
-        </div>
-    {% endfor %}
 
     <table class="table table-bordered report-table">
         <tbody>
@@ -177,7 +171,7 @@
             <tr>
                 <th scope="row">レビュー内容</th>
                 <td class="review-cell">
-                    <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                         <span class="review-stars" aria-label="評価 {{ review.point }}/5">
                             {% for i in star_range %}<span class="{% if i <= review.point %}on{% else %}off{% endif %}">★</span>{% endfor %}
                         </span>

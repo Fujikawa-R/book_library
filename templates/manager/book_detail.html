@@ -4,7 +4,6 @@
 
 {% block style %}
 <style>
-  .book-detail { max-width: 720px; }
   .copies-group { max-width: 220px; }
   .tag-panel { background: #dcdcdc; }
   .tag-row { background: #fff; }
@@ -36,7 +35,14 @@
 {% endblock style %}
 
 {% block content %}
-<main class="container book-detail py-4">
+<main class="page-container">
+  <div class="page-header">
+    <h1 class="page-title"><i class="bi bi-book"></i>図書詳細</h1>
+    <a href="{% url 'manager:book_list' %}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+    </a>
+  </div>
+
   <form method="post" id="book-form">
     {% csrf_token %}
 
@@ -92,8 +98,8 @@
     <div class="tag-panel rounded p-3 mb-4">
       <div class="tag-grid tag-grid-head px-3 pb-2">
         <div>
-          <input class="form-check-input" type="checkbox" id="select-all"
-                 aria-label="すべてのタグを選択">
+          <input class="form-check-input needs-edit" type="checkbox" id="select-all"
+                 disabled aria-label="すべてのタグを選択">
         </div>
         <div>タグ名</div>
         <div class="tag-new">新しいタグ名</div>
@@ -104,8 +110,8 @@
         {% for tag in tags %}
         <div class="tag-row tag-grid border rounded px-3 py-2">
           <div>
-            <input class="form-check-input tag-check" type="checkbox"
-                   name="selected_tags" value="{{ tag.pk }}"
+            <input class="form-check-input tag-check needs-edit" type="checkbox"
+                   name="selected_tags" value="{{ tag.pk }}" disabled
                    aria-label="{{ tag.name }}を選択">
           </div>
           <div class="text-break">{{ tag.name }}</div>
@@ -183,7 +189,6 @@
   </form>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
   // 編集ボタンでタイトル・著者名を編集可能にする
   (function () {
@@ -216,7 +221,11 @@
           f.value = originals[i];
           f.setAttribute('readonly', '');
         });
-        needsEdit.forEach(function (b) { b.disabled = true; });
+        needsEdit.forEach(function (b) {
+          b.disabled = true;
+          // チェックボックスは選択も解除する
+          if (b.type === 'checkbox') b.checked = false;
+        });
         editOnly.forEach(function (b) { b.classList.add('d-none'); });
         tagPanel.classList.remove('editing');
         // 未保存の追加タグ行も破棄する

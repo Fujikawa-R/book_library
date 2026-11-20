@@ -42,7 +42,13 @@
                     <div class="book-data-item">
                         <span class="data-label">タグ</span>
                         <span class="data-value">
-                            {{ book.tag|default:"タグなし" }}
+                            {% if book_tags %}
+                                <ul class="review-tags">
+                                    {% for tag in book_tags %}<li>#{{ tag.name }}</li>{% endfor %}
+                                </ul>
+                            {% else %}
+                                タグなし
+                            {% endif %}
                         </span>
                     </div>
 

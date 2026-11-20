@@ -1,0 +1,37 @@
+{% extends "manager_base.html" %}
+
+{% block title %}システム設定{% endblock %}
+
+{% block content %}
+<main class="page-container">
+
+    <div class="page-header">
+      <h1 class="page-title"><i class="bi bi-gear"></i>システム設定</h1>
+    </div>
+
+    <form method="post" class="card shadow-sm">
+      {% csrf_token %}
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-tags me-1"></i>口コミのタグ</h2>
+
+        <label for="book_tag_review_threshold" class="form-label">本のタグにする口コミ件数</label>
+        <div class="input-group" style="max-width: 200px;">
+          <input type="number" class="form-control" id="book_tag_review_threshold"
+                 name="book_tag_review_threshold" value="{{ setting.book_tag_review_threshold }}"
+                 min="{{ min_value }}" max="{{ max_value }}" required>
+          <span class="input-group-text">件以上</span>
+        </div>
+        <div class="form-text">
+          {{ help_text }}<br>
+          変更後は、口コミが投稿・編集されたときに新しい件数で判定します。すでに本に付いているタグは外れません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
+</main>
+{% endblock %}
