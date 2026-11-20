@@ -42,4 +42,6 @@ urlpatterns = [
     path("regular-notices/<int:class_id>/", views.regular_notice_detail, name="regular_notice_detail"),
     # システム設定
     path("settings/", views.site_setting, name="site_setting"),
+    # 管理者・貸借用PCのアカウント作成
+    path("admin-signup/", views.admin_signup, name="admin_signup"),
 ]

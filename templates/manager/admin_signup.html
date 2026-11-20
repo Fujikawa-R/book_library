@@ -1,0 +1,143 @@
+{% extends "manager_base.html" %}
+
+{% block title %}アカウント作成{% endblock title %}
+
+{% block style %}
+<style>
+    body {
+        background-color: #ffffff;
+    }
+
+    .signup-card {
+        max-width: 560px;
+    }
+
+    /* Django が出力するエラー一覧（ul.errorlist）を Bootstrap 風に */
+    .signup-card .errorlist {
+        list-style: none;
+        padding: 0;
+        margin: .25rem 0 0;
+        color: var(--bs-danger);
+        font-size: .875rem;
+    }
+
+    /* パスワードの案内文（ul）の余白を詰める */
+    .signup-card .form-text ul {
+        margin-bottom: 0;
+        padding-left: 1.25rem;
+    }
+</style>
+{% endblock style %}
+
+
+{% block content %}
+<div class="page-container">
+
+    <div class="page-header">
+        <h1 class="page-title">
+            <i class="bi bi-person-plus"></i>アカウント作成
+        </h1>
+
+        <!-- 管理者 / 貸借用PC の切り替え -->
+        <div class="btn-group btn-group-sm" role="group" aria-label="アカウント種別">
+            <input type="radio" class="btn-check" name="account_type_switch" id="type-admin"
+                   value="admin" autocomplete="off" {% if account_type == "admin" %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="type-admin">
+                <i class="bi bi-person-gear me-1"></i>管理者
+            </label>
+
+            <input type="radio" class="btn-check" name="account_type_switch" id="type-lender"
+                   value="lender" autocomplete="off" {% if account_type == "lender" %}checked{% endif %}>
+            <label class="btn btn-outline-secondary" for="type-lender">
+                <i class="bi bi-pc-display me-1"></i>貸借用PC
+            </label>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4 signup-card">
+        <div class="card-body">
+
+            {# 管理者 #}
+            <form method="post" id="form-admin" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="account_type" value="admin">
+
+                {% if admin_form.non_field_errors %}
+                    <div class="alert alert-danger">{{ admin_form.non_field_errors }}</div>
+                {% endif %}
+
+                {% for field in admin_form %}
+                    <div class="mb-3" data-field>
+                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                        {{ field }}
+                        {{ field.errors }}
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text|safe }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-person-plus me-1"></i>管理者を作成
+                </button>
+            </form>
+
+            {# 貸借用PC #}
+            <form method="post" id="form-lender" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="account_type" value="lender">
+
+                {% if lender_form.non_field_errors %}
+                    <div class="alert alert-danger">{{ lender_form.non_field_errors }}</div>
+                {% endif %}
+
+                {% for field in lender_form %}
+                    <div class="mb-3" data-field>
+                        <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+                        {{ field }}
+                        {{ field.errors }}
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text|safe }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <p class="form-text">メールアドレスは lender{番号}@lender.invalid で自動設定されます。</p>
+
+                <button type="submit" class="btn btn-primary w-100">
+                    <i class="bi bi-pc-display me-1"></i>貸借用PCを作成
+                </button>
+            </form>
+
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const adminForm = document.getElementById("form-admin");
+    const lenderForm = document.getElementById("form-lender");
+
+    // Django が出す入力欄に Bootstrap のクラスを付ける（エラーのある欄は赤枠）
+    document.querySelectorAll("[data-field]").forEach((box) => {
+        const input = box.querySelector("input:not([type=hidden]), select, textarea");
+        if (!input) return;
+        input.classList.add("form-control");
+        if (box.querySelector(".errorlist")) input.classList.add("is-invalid");
+    });
+
+    // 種別に応じてフォームを切り替える
+    function update() {
+        const checked = document.querySelector('input[name="account_type_switch"]:checked');
+        const isLender = checked && checked.value === "lender";
+        adminForm.hidden = isLender;
+        lenderForm.hidden = !isLender;
+    }
+
+    document.querySelectorAll('input[name="account_type_switch"]').forEach((r) => {
+        r.addEventListener("change", update);
+    });
+    update();
+});
+</script>
+{% endblock content %}
