@@ -1,0 +1,86 @@
+{% extends "manager_base.html" %}
+
+{% block title %}定期通知管理{% endblock title %}
+
+{% block style %}
+<style>
+  .nc-list { display: grid; gap: .75rem; }
+  .nc-card {
+    display: block;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-left: 4px solid #ced4da;
+    border-radius: .5rem;
+    padding: .875rem 1rem;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .nc-card:hover {
+    border-color: #93b4f5;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, .12);
+    color: inherit;
+  }
+  .nc-card.is-regular { border-left-color: #2563eb; }
+  .nc-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .nc-name { font-weight: 700; font-size: 1.05rem; }
+  .nc-meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .35rem; font-size: .875rem; color: #6c757d; }
+  .nc-meta i { margin-right: .25rem; }
+  .nc-text {
+    margin-top: .5rem;
+    padding: .5rem .75rem;
+    background: #f1f5fb;
+    border-radius: .375rem;
+    font-size: .875rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .badge-regular { background: #2563eb; }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="page-container">
+  <div class="page-header">
+    <h1 class="page-title"><i class="bi bi-calendar-event"></i>定期通知管理<span class="badge text-bg-secondary">{{ rows|length }}件</span></h1>
+    <div class="page-header-actions">
+      <a href="?{% if not only_regular %}filter=regular{% endif %}"
+         class="btn btn-sm {% if only_regular %}btn-primary{% else %}btn-outline-primary{% endif %}">定期通知のみ表示{% if only_regular %}：ON{% endif %}</a>
+      <a href="{% url 'manager:regular_notice_add' %}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>新規作成
+      </a>
+    </div>
+  </div>
+
+  <div class="nc-list">
+    {% for row in rows %}
+    {% with nc=row.notice_class %}
+    <a href="{% url 'manager:regular_notice_detail' nc.pk %}" class="nc-card{% if nc.target %} is-regular{% endif %}">
+      <div class="nc-head">
+        <span class="nc-name">{{ nc.name }}</span>
+        {% if nc.target %}
+        <span class="badge badge-regular">定期通知</span>
+        {% else %}
+        <span class="badge text-bg-light border">定期通知なし</span>
+        {% endif %}
+        {% if nc.code %}<span class="badge text-bg-secondary ms-auto">{{ nc.get_code_display }}</span>{% endif %}
+      </div>
+
+      {% if nc.target %}
+      <div class="nc-meta">
+        <span><i class="bi bi-people"></i>{{ nc.get_target_display }}</span>
+        <span><i class="bi bi-calendar3"></i>{% for d in row.dates %}{{ d }}{% if not forloop.last %}、{% endif %}{% empty %}通知日が未設定です{% endfor %}</span>
+      </div>
+      {% endif %}
+
+      <div class="nc-text">{{ nc.text }}</div>
+    </a>
+    {% endwith %}
+    {% empty %}
+    <div class="text-muted">{% if only_regular %}定期通知の種別はありません。{% else %}通知種別はありません。{% endif %}</div>
+    {% endfor %}
+  </div>
+</main>
+{% endblock content %}

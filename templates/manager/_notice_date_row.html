@@ -1,0 +1,24 @@
+{# 通知日（NoticeDate）の入力1行。regular_notice_detail.html（編集・作成）から使う #}
+<div class="date-row">
+  {% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+  <input type="checkbox" name="{{ f.DELETE.html_name }}" id="{{ f.DELETE.id_for_label }}" hidden {% if f.DELETE.value %}checked{% endif %}>
+
+  <div class="date-group">
+    <span class="label">開始</span>{{ f.notice_month }}<span>月</span>{{ f.notice_day }}<span>日</span>
+  </div>
+  <div class="date-group">
+    <span class="label">繰り返し</span>{{ f.interval_days }}<span>日ごと</span>
+  </div>
+  <div class="date-group">
+    <span class="label">終了</span>{{ f.end_month }}<span>月</span>{{ f.end_day }}<span>日</span>
+  </div>
+
+  <button type="button" class="btn btn-sm btn-outline-danger btn-delete"><i class="bi bi-trash"></i> 削除</button>
+
+  {% if f.errors %}
+  <ul class="date-errors">
+    {% for e in f.non_field_errors %}<li>{{ e }}</li>{% endfor %}
+    {% for field in f.visible_fields %}{% for e in field.errors %}<li>{{ field.label }}：{{ e }}</li>{% endfor %}{% endfor %}
+  </ul>
+  {% endif %}
+</div>

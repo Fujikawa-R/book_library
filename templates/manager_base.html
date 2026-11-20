@@ -251,8 +251,7 @@
   {% url 'manager:department_list' as department_url %}
   {% url 'manager:report_list' as report_url %}
   {% url 'manager:notice_list' as notice_url %}
-  {% url 'manager:user_notice_list' as user_notice_url %}
-  {% url 'manager:user_notice_text_list' as user_notice_text_url %}
+  {% url 'manager:regular_notice_list' as regular_notice_url %}
   {% url 'manager:site_setting' as site_setting_url %}
   {% url 'manager:admin_signup' as admin_signup_url %}
 
@@ -263,7 +262,7 @@
     <option value="{{ department_url }}" {% if department_url in request.path %}selected{% endif %}>学科管理</option>
     <option value="{{ report_url }}" {% if report_url in request.path %}selected{% endif %}>通報管理</option>
     <option value="{{ notice_url }}" {% if notice_url in request.path %}selected{% endif %}>通知管理</option>
-    <option value="{{ user_notice_url }}" {% if user_notice_url in request.path %}selected{% endif %}>定期通知管理</option>
+    <option value="{{ regular_notice_url }}" {% if regular_notice_url in request.path %}selected{% endif %}>定期通知管理</option>
     <option value="{{ site_setting_url }}" {% if site_setting_url in request.path %}selected{% endif %}>システム設定</option>
     <option value="{{ admin_signup_url }}" {% if admin_signup_url in request.path %}selected{% endif %}>アカウント作成</option>
   </select>

@@ -1,0 +1,198 @@
+{% extends "manager_base.html" %}
+
+{% block title %}{% if is_new %}通知種別の作成{% else %}{{ notice_class.name }}{% endif %} | 定期通知管理{% endblock title %}
+
+{% block style %}
+<style>
+  .nc-section {
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: .5rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .nc-section-title { font-size: 1rem; font-weight: 700; margin-bottom: .75rem; display: flex; align-items: center; gap: .5rem; }
+  .nc-section-title i { color: #2563eb; }
+
+  .ph-list { display: flex; flex-wrap: wrap; gap: .375rem; margin-top: .5rem; }
+  .ph-chip {
+    border: 1px solid #93b4f5;
+    background: #f1f5fb;
+    color: #1e40af;
+    border-radius: 999px;
+    padding: .1rem .6rem;
+    font-size: .8rem;
+  }
+  .ph-chip:hover { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  .date-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .625rem .75rem;
+    border: 1px solid #dee2e6;
+    border-left: 4px solid #2563eb;
+    border-radius: .375rem;
+    margin-bottom: .5rem;
+  }
+  .date-row.is-deleted { opacity: .45; border-left-color: #dc3545; }
+  .date-row.is-deleted input[type=number] { text-decoration: line-through; }
+  .date-group { display: flex; align-items: center; gap: .25rem; font-size: .875rem; white-space: nowrap; }
+  .date-group .label { color: #6c757d; margin-right: .125rem; }
+  .date-group input { width: 4.25rem; }
+  .date-row .btn-delete { margin-left: auto; }
+  .date-errors { flex-basis: 100%; margin: 0; padding-left: 1.25rem; color: #dc3545; font-size: .8rem; }
+
+  #dates-section.is-disabled .date-body { opacity: .5; }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="page-container">
+  <div class="page-header">
+    <h1 class="page-title">
+      {% if is_new %}<i class="bi bi-plus-square"></i>通知種別の作成{% else %}<i class="bi bi-calendar-event"></i>{{ notice_class.name }}{% endif %}
+      {% if notice_class.code %}<span class="badge text-bg-secondary">{{ notice_class.get_code_display }}</span>{% endif %}
+    </h1>
+    <div class="page-header-actions">
+      <a href="{% url 'manager:regular_notice_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> 一覧へ戻る</a>
+    </div>
+  </div>
+
+  <form method="post" novalidate>
+    {% csrf_token %}
+
+    {# ---- 通知種別 ---- #}
+    <section class="nc-section">
+      <h2 class="nc-section-title"><i class="bi bi-chat-left-text"></i>通知種別</h2>
+
+      {% for e in form.non_field_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+
+      <div class="mb-3">
+        <label for="{{ form.name.id_for_label }}" class="form-label">{{ form.name.label }}</label>
+        {{ form.name }}
+        {% for e in form.name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </div>
+
+      <div class="mb-3">
+        <label for="{{ form.text.id_for_label }}" class="form-label">{{ form.text.label }}</label>
+        {{ form.text }}
+        {% for e in form.text.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        <div class="form-text">クリックするとカーソルの位置に置き換え文字を入れます。送信時に生徒ごとの内容へ置き換わります。</div>
+        <div class="ph-list">
+          <button type="button" class="ph-chip" data-ph="{name}">{name} 生徒の名前</button>
+          <button type="button" class="ph-chip" data-ph="{title}">{title} 本のタイトル</button>
+          <button type="button" class="ph-chip" data-ph="{due_date}">{due_date} 期限日</button>
+          <button type="button" class="ph-chip" data-ph="{days}">{days} 期限までの日数</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="{{ form.target.id_for_label }}" class="form-label">{{ form.target.label }}</label>
+        {{ form.target }}
+        {% for e in form.target.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        <div class="form-text">送り先を選ぶと、下の通知日に定期通知として送ります。</div>
+      </div>
+    </section>
+
+    {# ---- 通知日 ---- #}
+    <section class="nc-section" id="dates-section">
+      <h2 class="nc-section-title"><i class="bi bi-calendar3"></i>通知日</h2>
+
+      {{ formset.management_form }}
+      {% for e in formset.non_form_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+
+      <p class="form-text mt-0 date-disabled-note" {% if notice_class.target %}hidden{% endif %}>
+        <i class="bi bi-info-circle"></i> 送り先が「定期通知にしない」のため、通知日は使われません。
+      </p>
+
+      <div class="date-body">
+        <div id="date-rows">
+          {% for f in formset %}
+          {% include "manager/_notice_date_row.html" with f=f %}
+          {% endfor %}
+        </div>
+        <p class="text-muted small mb-2" id="date-empty" {% if formset.forms %}hidden{% endif %}>通知日はまだありません。</p>
+
+        <button type="button" class="btn btn-sm btn-outline-primary" id="add-date">
+          <i class="bi bi-plus-lg"></i> 通知日を追加
+        </button>
+        <div class="form-text">
+          繰り返し間隔を空にすると開始日の1回だけ送ります。繰り返す場合は終了月・終了日も入れてください（例：2/1〜3/31 を 1日ごと）。
+        </div>
+      </div>
+
+      <template id="date-row-template">
+        {% include "manager/_notice_date_row.html" with f=formset.empty_form %}
+      </template>
+    </section>
+
+    <div class="text-end">
+      <a href="{% url 'manager:regular_notice_list' %}" class="btn btn-outline-secondary me-2">キャンセル</a>
+      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>{% if is_new %}作成{% else %}保存{% endif %}</button>
+    </div>
+  </form>
+</main>
+
+<script>
+  (function () {
+    // 置き換え文字をカーソル位置に入れる
+    var textarea = document.getElementById("{{ form.text.id_for_label }}");
+    document.querySelectorAll(".ph-chip").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var ph = btn.dataset.ph;
+        var start = textarea.selectionStart, end = textarea.selectionEnd;
+        textarea.setRangeText(ph, start, end, "end");
+        textarea.focus();
+      });
+    });
+
+    // 送り先が空のときは通知日の欄を薄くする
+    var target = document.getElementById("{{ form.target.id_for_label }}");
+    var section = document.getElementById("dates-section");
+    var note = section.querySelector(".date-disabled-note");
+    function syncTarget() {
+      var off = !target.value;
+      section.classList.toggle("is-disabled", off);
+      note.hidden = !off;
+    }
+    target.addEventListener("change", syncTarget);
+    syncTarget();
+
+    // 削除ボタン：DELETE チェックを切り替えて行を薄くする（保存するまで消えない）
+    var rows = document.getElementById("date-rows");
+    function syncRow(row) {
+      var del = row.querySelector("input[name$='-DELETE']");
+      var btn = row.querySelector(".btn-delete");
+      row.classList.toggle("is-deleted", del.checked);
+      btn.innerHTML = del.checked
+        ? '<i class="bi bi-arrow-counterclockwise"></i> 元に戻す'
+        : '<i class="bi bi-trash"></i> 削除';
+    }
+    rows.addEventListener("click", function (e) {
+      var btn = e.target.closest(".btn-delete");
+      if (!btn) return;
+      var row = btn.closest(".date-row");
+      var del = row.querySelector("input[name$='-DELETE']");
+      del.checked = !del.checked;
+      syncRow(row);
+    });
+    rows.querySelectorAll(".date-row").forEach(syncRow);
+
+    // 通知日の行を追加する
+    var total = document.getElementById("id_dates-TOTAL_FORMS");
+    var tpl = document.getElementById("date-row-template");
+    document.getElementById("add-date").addEventListener("click", function () {
+      var index = parseInt(total.value, 10);
+      var html = tpl.innerHTML.replace(/__prefix__/g, index);
+      rows.insertAdjacentHTML("beforeend", html);
+      total.value = index + 1;
+      document.getElementById("date-empty").hidden = true;
+      var row = rows.lastElementChild;
+      syncRow(row);
+      row.querySelector("input[type=number]").focus();
+    });
+  })();
+</script>
+{% endblock content %}

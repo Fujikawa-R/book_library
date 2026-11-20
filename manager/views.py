@@ -27,6 +27,8 @@ from library import slack
 from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
+from .forms import NoticeClassForm, NoticeDateFormSet
+
 from accounts.forms import AdminSignUpForm, LenderSignUpForm
 # このファイルのビューはすべて管理者専用（@admin_required）
 
@@ -904,14 +906,107 @@ def notice_mark_seen(request, notice_id):
     return redirect(next_url)
 
 
-@admin_required
-def user_notice_list(request):
-    return render(request, "manager/user_notice_list.html")
+def _format_notice_date(d):
+    """NoticeDate を「2/1〜3/31 1日ごと」のような表示用の文字列にする。"""
+    start = f"{d.notice_month}/{d.notice_day}"
+    if d.interval_days is None:
+        return start
+    return f"{start}〜{d.end_month}/{d.end_day} {d.interval_days}日ごと"
 
 
 @admin_required
-def user_notice_text_list(request):
-    return render(request, "manager/user_notice_text_list.html")
+def regular_notice_list(request):
+    """通知種別（NoticeClass）の一覧。定期通知の送り先と通知日もまとめて表示する。"""
+    only_regular = request.GET.get("filter") == "regular"
+
+    notice_classes = NoticeClass.objects.prefetch_related("dates").order_by(
+        F("target").asc(nulls_last=True), "pk"
+    )
+    if only_regular:
+        notice_classes = notice_classes.filter(target__isnull=False)
+
+    rows = []
+    for nc in notice_classes:
+        dates = sorted(nc.dates.all(), key=lambda d: (d.notice_month, d.notice_day))
+        rows.append({
+            "notice_class": nc,
+            "dates": [_format_notice_date(d) for d in dates],
+        })
+
+    return render(request, "manager/regular_notice_list.html", {
+        "rows": rows,
+        "only_regular": only_regular,
+    })
+
+
+@admin_required
+def regular_notice_add(request):
+    """通知種別を新しく作る。編集画面（regular_notice_detail.html）を作成用に使い回す。"""
+    notice_class = NoticeClass()
+
+    if request.method == "POST":
+        form = NoticeClassForm(request.POST, instance=notice_class)
+        # form.is_valid() で notice_class.target が入ってから、通知日のチェックをする
+        form_valid = form.is_valid()
+        formset = NoticeDateFormSet(request.POST, instance=notice_class, prefix="dates")
+        if form_valid and formset.is_valid():
+            try:
+                with transaction.atomic():
+                    form.save()
+                    formset.instance = notice_class
+                    formset.save()
+            except IntegrityError:
+                notice_class.pk = None  # ロールバックしたので未保存に戻す
+                messages.error(request, "同じ開始日の通知日が重複しています。通知種別は作成されていません。")
+            else:
+                messages.success(request, f"通知種別「{notice_class.name}」を作成しました。")
+                return redirect("manager:regular_notice_detail", class_id=notice_class.pk)
+        else:
+            messages.error(request, "入力内容にエラーがあります。通知種別は作成されていません。")
+    else:
+        form = NoticeClassForm(instance=notice_class)
+        formset = NoticeDateFormSet(instance=notice_class, prefix="dates")
+
+    return render(request, "manager/regular_notice_detail.html", {
+        "notice_class": notice_class,
+        "form": form,
+        "formset": formset,
+        "is_new": True,
+    })
+
+
+@admin_required
+def regular_notice_detail(request, class_id):
+    """通知種別（NoticeClass）と、その通知日（NoticeDate）をまとめて編集する。"""
+    notice_class = get_object_or_404(NoticeClass, pk=class_id)
+    date_qs = notice_class.dates.order_by("notice_month", "notice_day")
+
+    if request.method == "POST":
+        form = NoticeClassForm(request.POST, instance=notice_class)
+        # form.is_valid() で notice_class.target が新しい値になってから、通知日のチェックをする
+        form_valid = form.is_valid()
+        formset = NoticeDateFormSet(request.POST, instance=notice_class, queryset=date_qs, prefix="dates")
+        if form_valid and formset.is_valid():
+            try:
+                with transaction.atomic():
+                    form.save()
+                    formset.save()
+            except IntegrityError:
+                messages.error(request, "同じ開始日の通知日が重複しています。変更は保存されていません。")
+            else:
+                messages.success(request, f"「{notice_class.name}」を保存しました。")
+                return redirect("manager:regular_notice_detail", class_id=notice_class.pk)
+        else:
+            messages.error(request, "入力内容にエラーがあります。変更は保存されていません。")
+    else:
+        form = NoticeClassForm(instance=notice_class)
+        formset = NoticeDateFormSet(instance=notice_class, queryset=date_qs, prefix="dates")
+
+    return render(request, "manager/regular_notice_detail.html", {
+        "notice_class": notice_class,
+        "form": form,
+        "formset": formset,
+    })
 
 
 @admin_required

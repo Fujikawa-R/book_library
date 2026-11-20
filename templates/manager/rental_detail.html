@@ -270,7 +270,6 @@
                 <form method="post" action="{% url 'manager:rental_send_notice' rental_id=rental.id %}" id="notice-form">
                     {% csrf_token %}
                     <div class="mb-3">
-                        <label for="notice-preset" class="form-label">文面のひな形</label>
                         <select class="form-select" id="notice-preset" name="notice_class">
                             {% for preset in notice_presets %}
                                 <option value="{{ preset.id }}">{{ preset.name }}</option>
