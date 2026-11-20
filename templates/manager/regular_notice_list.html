@@ -48,6 +48,9 @@
     <div class="page-header-actions">
       <a href="?{% if not only_regular %}filter=regular{% endif %}"
          class="btn btn-sm {% if only_regular %}btn-primary{% else %}btn-outline-primary{% endif %}">定期通知のみ表示{% if only_regular %}：ON{% endif %}</a>
+      <a href="{% url 'manager:regular_notice_add' %}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>新規作成
+      </a>
     </div>
   </div>
 

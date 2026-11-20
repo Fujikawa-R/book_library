@@ -1,6 +1,6 @@
 {% extends "manager_base.html" %}
 
-{% block title %}{{ notice_class.name }} | 定期通知管理{% endblock title %}
+{% block title %}{% if is_new %}通知種別の作成{% else %}{{ notice_class.name }}{% endif %} | 定期通知管理{% endblock title %}
 
 {% block style %}
 <style>
@@ -52,7 +52,7 @@
 <main class="page-container">
   <div class="page-header">
     <h1 class="page-title">
-      <i class="bi bi-calendar-event"></i>{{ notice_class.name }}
+      {% if is_new %}<i class="bi bi-plus-square"></i>通知種別の作成{% else %}<i class="bi bi-calendar-event"></i>{{ notice_class.name }}{% endif %}
       {% if notice_class.code %}<span class="badge text-bg-secondary">{{ notice_class.get_code_display }}</span>{% endif %}
     </h1>
     <div class="page-header-actions">
@@ -130,7 +130,7 @@
 
     <div class="text-end">
       <a href="{% url 'manager:regular_notice_list' %}" class="btn btn-outline-secondary me-2">キャンセル</a>
-      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>保存</button>
+      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>{% if is_new %}作成{% else %}保存{% endif %}</button>
     </div>
   </form>
 </main>

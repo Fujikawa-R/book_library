@@ -38,6 +38,7 @@ urlpatterns = [
     path("notices/", views.notice_list, name="notice_list"),
     path("notices/<int:notice_id>/seen/", views.notice_mark_seen, name="notice_mark_seen"),
     path("regular-notices/", views.regular_notice_list, name="regular_notice_list"),
+    path("regular-notices/add/", views.regular_notice_add, name="regular_notice_add"),
     path("regular-notices/<int:class_id>/", views.regular_notice_detail, name="regular_notice_detail"),
     # システム設定
     path("settings/", views.site_setting, name="site_setting"),

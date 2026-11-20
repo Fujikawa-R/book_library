@@ -939,6 +939,42 @@ def regular_notice_list(request):
 
 
 @admin_required
+def regular_notice_add(request):
+    """通知種別を新しく作る。編集画面（regular_notice_detail.html）を作成用に使い回す。"""
+    notice_class = NoticeClass()
+
+    if request.method == "POST":
+        form = NoticeClassForm(request.POST, instance=notice_class)
+        # form.is_valid() で notice_class.target が入ってから、通知日のチェックをする
+        form_valid = form.is_valid()
+        formset = NoticeDateFormSet(request.POST, instance=notice_class, prefix="dates")
+        if form_valid and formset.is_valid():
+            try:
+                with transaction.atomic():
+                    form.save()
+                    formset.instance = notice_class
+                    formset.save()
+            except IntegrityError:
+                notice_class.pk = None  # ロールバックしたので未保存に戻す
+                messages.error(request, "同じ開始日の通知日が重複しています。通知種別は作成されていません。")
+            else:
+                messages.success(request, f"通知種別「{notice_class.name}」を作成しました。")
+                return redirect("manager:regular_notice_detail", class_id=notice_class.pk)
+        else:
+            messages.error(request, "入力内容にエラーがあります。通知種別は作成されていません。")
+    else:
+        form = NoticeClassForm(instance=notice_class)
+        formset = NoticeDateFormSet(instance=notice_class, prefix="dates")
+
+    return render(request, "manager/regular_notice_detail.html", {
+        "notice_class": notice_class,
+        "form": form,
+        "formset": formset,
+        "is_new": True,
+    })
+
+
+@admin_required
 def regular_notice_detail(request, class_id):
     """通知種別（NoticeClass）と、その通知日（NoticeDate）をまとめて編集する。"""
     notice_class = get_object_or_404(NoticeClass, pk=class_id)
