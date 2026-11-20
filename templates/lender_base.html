@@ -53,6 +53,51 @@
       background: #fff;
       color: #1d4ed8;
     }
+    
+    .app-steps {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .app-steps__item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: rgba(255, 255, 255, 0.6);
+      white-space: nowrap;
+    }
+    .app-steps__item + .app-steps__item::before {
+      content: "›";
+    }
+    .app-steps__num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.8rem;
+      height: 1.8rem;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 50%;
+      font-size: 0.9rem;
+    }
+    .app-steps__item.is-done {
+      color: #fff;
+    }
+    .app-steps__item.is-done .app-steps__num {
+      background: rgba(255, 255, 255, 0.25);
+      border-color: transparent;
+    }
+    .app-steps__item.is-current {
+      color: #fff;
+      font-weight: 700;
+    }
+    .app-steps__item.is-current .app-steps__num {
+      background: #fff;
+      border-color: #fff;
+      color: #1d4ed8;
+    }
   </style>
 </head>
 <body>
@@ -61,6 +106,21 @@
       <i class="bi bi-book-half"></i>
         yomyom
     </a>
+    {% with page=request.resolver_match.url_name %}
+      {% if page == "isbn_scan" or page == "qr_scan" or page == "auth_submit" %}
+        <ol class="app-steps" aria-label="操作の進行状況">
+          <li class="app-steps__item {% if page == 'isbn_scan' %}is-current{% else %}is-done{% endif %}">
+            <span class="app-steps__num">1</span>本を選ぶ
+          </li>
+          <li class="app-steps__item {% if page != 'isbn_scan' %}is-current{% endif %}">
+            <span class="app-steps__num">2</span>本人確認
+          </li>
+          <li class="app-steps__item">
+            <span class="app-steps__num">3</span>完了
+          </li>
+        </ol>
+      {% endif %}
+    {% endwith %}
     {% block header_back %}
         <a href="{% url 'lender:standby' %}" class="app-header__logout-btn">最初の画面にもどる</a>
     {% endblock %}
