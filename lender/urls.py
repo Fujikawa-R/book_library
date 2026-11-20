@@ -26,5 +26,5 @@ urlpatterns = [
     path("finish/", views.finish, name="finish"),
     path("cancel/", views.cancel, name="cancel"),
     path("book/<str:isbn>/", views.book_info, name="book_info"),
-    path("selected/<str:mode>/",views.save_selected_books,name="save_selected_books"),
+    path("selected/<mode:mode>/", views.save_selected_books, name="save_selected_books"),
 ]

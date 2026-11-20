@@ -6,6 +6,7 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
+from django.core.cache import cache
 
 from accounts.models import Student, TransactionQR 
 from library.models import AdminNotice, Book, NoticeClass, Rental
@@ -21,6 +22,10 @@ SCAN_TITLES = {
     "loan": "借りたい本のISBNを読み込んでください",
     "return": "返却する本のISBNを読み込んでください",
 }
+
+MAX_LOANS = 2
+MAX_FAILS = 5
+LOCK_SECONDS = 5 * 60
 
 @lender_required
 def standby(request):
@@ -44,8 +49,8 @@ def finish(request):
         mode = "loan"
     return render(request, "lender/finish.html", {"mode": mode})
 
-
 @require_POST
+@lender_required
 def cancel(request):
     # TODO: セッションの取引情報を破棄する
     return redirect("lender:standby")
@@ -72,7 +77,7 @@ def normalize_isbn(raw):
         return s
     return None
 
-
+@lender_required
 def book_info(request, isbn):
     isbn = normalize_isbn(isbn)
     if not isbn:
@@ -82,6 +87,11 @@ def book_info(request, isbn):
     if book is None:
         return JsonResponse({"error": "この本は蔵書に登録されていません"}, status=404)
 
+    if request.GET.get("mode") == "loan":
+            lent = Rental.objects.filter(book=book, return_date__isnull=True).count()
+            if lent >= book.total_copies:
+                return JsonResponse({"error": "この本は現在貸出中です"}, status=409)
+
     return JsonResponse({
         "isbn": book.isbn,
         "title": book.title,
@@ -89,85 +99,48 @@ def book_info(request, isbn):
     })
 
 @require_POST
+@lender_required
 def save_selected_books(request, mode):
-    print("===== ISBN受信テスト =====")
-    print("処理モード:", mode)
-
-    if mode not in ("loan", "return"):
-        return JsonResponse(
-            {"error": "処理方法が正しくありません"},
-            status=400
-        )
-
     try:
-        data = json.loads(request.body)
-        books = data.get("books", [])
+        books = json.loads(request.body)["books"]
+        isbns = [normalize_isbn(str(item["isbn"])) for item in books]
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": "送信データが正しくありません"}, status=400)
 
-        print("受信したデータ:", data)
-        print("受信したISBN一覧:", [
-            item.get("isbn") for item in books
-        ])
+    if not 1 <= len(isbns) <= 2:
+        return JsonResponse({"error": "本は1～2種類選択してください"}, status=400)
+    if None in isbns or len(set(isbns)) != len(isbns):
+        return JsonResponse({"error": "ISBNが正しくありません"}, status=400)
+    if Book.objects.filter(isbn__in=isbns).count() != len(isbns):
+        return JsonResponse({"error": "蔵書に登録されていない本があります"}, status=404)
 
-        if not isinstance(books, list) or not 1 <= len(books) <= 2:
-            return JsonResponse(
-                {"error": "本は1～2種類選択してください"},
-                status=400
-            )
+    request.session[f"selected_books_{mode}"] = isbns
+    return JsonResponse({"success": True, "message": "ISBNを保存しました", "count": len(isbns)})
 
-        isbns = []
-
-        for item in books:
-            if not isinstance(item, dict):
-                return JsonResponse(
-                    {"error": "送信データが正しくありません"},
-                    status=400
-                )
-
-            isbn = normalize_isbn(str(item.get("isbn", "")))
-
-            if not isbn or isbn in isbns:
-                return JsonResponse(
-                    {"error": "ISBNが正しくありません"},
-                    status=400
-                )
-
-            isbns.append(isbn)
-
-        # 蔵書に登録されているISBNか確認
-        registered = set(
-            Book.objects.filter(isbn__in=isbns)
-            .values_list("isbn", flat=True)
-        )
-
-        if set(isbns) != registered:
-            return JsonResponse(
-                {"error": "蔵書に登録されていない本があります"},
-                status=404
-            )
-
-        # Djangoのセッションに保存
-        request.session[f"selected_books_{mode}"] = isbns
-
-        return JsonResponse({
-            "success": True,
-            "message": "ISBNを保存しました",
-            "count": len(isbns)
-        })
-
-    except (json.JSONDecodeError, TypeError, AttributeError):
-        return JsonResponse(
-            {"error": "送信データが正しくありません"},
-            status=400
-        )
+class AuthLocked(Exception):
+    pass
 
 def _auth_by_password(request):
     student_no = request.POST.get("student_id", "").strip()
+    key = f"auth_fail:{student_no[:50]}"
+
+    fails = cache.get(key, 0)
+    if fails >= MAX_FAILS:
+        raise AuthLocked
+
     password = request.POST.get("password", "")
     student = Student.objects.select_related("user").filter(student_no=student_no).first()
-    if student is None:
+    user = None
+    if student:
+        user = authenticate(request, username=student.user.get_username(), password=password)
+
+    if user is None:
+        # 存在しない学籍番号でも数えて、登録の有無を推測されないようにする
+        cache.set(key, fails + 1, LOCK_SECONDS)
         return None
-    user = authenticate(request, username=student.user.get_username(), password=password)
-    return student if user else None
+
+    cache.delete(key)
+    return student
 
 def _auth_by_qr(raw):
     """'20261113+トークン' を検証して Student を返す。不正なら None"""
@@ -182,29 +155,33 @@ def _auth_by_qr(raw):
     return qr.student
 
 def _register_loans(student, isbns):
-    # 貸出中 = 返却日がなく、紛失でもない貸出（紛失にした貸出は数えない）
     # 同時操作で在庫が食い違わないよう、対象の本をロックして取得する
     books = list(Book.objects.select_for_update().filter(isbn__in=isbns))
     if len(books) != len(isbns):
         raise ValueError("蔵書に登録されていない本があります")
 
+    # 貸出中 = 返却日がなく、紛失でもない貸出（紛失にした貸出は数えない）
     lent = dict(
         Rental.objects.filter(book__in=books, return_date__isnull=True, is_lost=False)
         .values_list("book_id")
         .annotate(n=Count("id"))
     )
-    already = set(
-        Rental.objects.filter(student=student, book__in=books, return_date__isnull=True, is_lost=False)
+    borrowed_ids = set(
+        Rental.objects.filter(student=student, return_date__isnull=True, is_lost=False)
         .values_list("book_id", flat=True)
     )
 
     for book in books:
         if book.is_suspended:
             raise ValueError(f"「{book.title}」は貸出停止中です")
-        if book.id in already:
+        if book.id in borrowed_ids:
             raise ValueError(f"「{book.title}」はすでに借りています")
         if lent.get(book.id, 0) >= book.total_copies:
             raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
+
+    # 上のループで借用済みの本は除外済みなので、単純な合計で数えられる
+    if len(borrowed_ids) + len(books) > MAX_LOANS:
+        raise ValueError(f"同時に借りられるのは{MAX_LOANS}冊までです（現在{len(borrowed_ids)}冊借りています）")
 
     notice_class = NoticeClass.objects.filter(name="貸出").first()
     for book in books:
@@ -236,6 +213,7 @@ def _register_returns(student, isbns):
             )
 
 @require_POST
+@lender_required
 def auth_submit(request, mode):
     qr_raw = request.POST.get("qr_token")
     tab = "qr" if qr_raw is not None else "manual"
@@ -249,7 +227,10 @@ def auth_submit(request, mode):
         student = _auth_by_qr(qr_raw)
         error = "QRコードを認識できませんでした（有効なのは当日分のみです）"
     else:
-        student = _auth_by_password(request)
+        try:
+            student = _auth_by_password(request)
+        except AuthLocked:
+            return fail(f"認証に失敗した回数が多いため、{LOCK_SECONDS // 60}分後にもう一度お試しください", 429)
         error = "学籍番号またはパスワードが正しくありません"
     if student is None or student.is_deleted:
         return fail(error)

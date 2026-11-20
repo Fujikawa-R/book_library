@@ -15,14 +15,19 @@
 <p id="message" class="my-2"></p>
 
 <div class="mx-auto" style="max-width: 640px;">
-  <table class="table table-bordered align-middle">
+  <table class="table table-bordered align-middle text-start" style="table-layout: fixed;">
+    <colgroup>
+      <col>
+      <col style="width: 30%;">
+      <col style="width: 90px;">
+    </colgroup>
     <thead><tr><th>タイトル</th><th>著者</th><th></th></tr></thead>
-    <tbody id="rows"></tbody>
+    <tbody id="rows" class="text-break"></tbody>
   </table>
 </div>
 
 <div class="d-flex justify-content-center gap-3 mt-3">
-  <button id="user_auth" type="button" class="btn btn-primary col-6" disabled>確定</button>
+  <button id="user_auth" type="button" class="btn btn-primary col-6" disabled>次へ（本人確認）</button>
 </div>
 {% endblock %}
 
@@ -86,7 +91,9 @@ async function addBook(raw) {
   }
   busy = true;
   try {
-    const res = await fetch(BOOK_API.replace("ISBN", encodeURIComponent(code)));
+    const res = await fetch(
+      BOOK_API.replace("ISBN", encodeURIComponent(code)) + "?mode=" + encodeURIComponent(MODE)
+    );
     if (!(res.headers.get("content-type") || "").includes("json")) {
       show(`サーバーがJSONを返していません(状態 ${res.status})`);
       return;
@@ -168,7 +175,7 @@ async function goNext(url) {
 
   } finally {
     confirmBtn.disabled = books.size === 0;
-    confirmBtn.textContent = "確定";
+    confirmBtn.textContent = "次へ（本人確認）";
   }
 }
 
