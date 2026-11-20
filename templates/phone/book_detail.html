@@ -59,7 +59,7 @@
                     {% if book.image %}
                         <img src="{{ book.image.url }}" alt="{{ book.title }}">
                     {% else %}
-                        <span>📖</span>
+                        <span><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path></svg></span>
                         <small>NO IMAGE</small>
                     {% endif %}
                 </div>
@@ -145,7 +145,7 @@
                         {% if tag_choices %}
                             <!-- 2. タグの絞り込み（送信しないので name なし） -->
                             <input type="search" class="tag-search-input" id="tag-search"
-                                   placeholder="🔍 タグを検索" aria-label="タグを検索" autocomplete="off">
+                                   placeholder="タグを検索" aria-label="タグを検索" autocomplete="off">
 
                             <!-- 3. タグ一覧（範囲が大きいときは折りたたむ） -->
                             <div class="tag-input is-collapsed" id="tag-list">

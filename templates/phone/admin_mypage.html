@@ -14,7 +14,14 @@
 
     /* 管理メニューのタイル */
     .menu-tile {
-        transition: transform .1s;
+        transition: transform .15s ease, box-shadow .15s ease;
+    }
+    /* マウスを乗せたら少し浮かせる（マウスのある端末だけ。スマホでタップ後に浮いたままにならないように） */
+    @media (hover: hover) {
+        .menu-tile:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 .75rem 1.5rem rgba(37, 99, 235, .18) !important;
+        }
     }
     .menu-tile:active {
         transform: scale(.97);

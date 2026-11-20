@@ -254,6 +254,10 @@
     font-size: 28px;
 }
 
+.book-cover span svg {
+    display: block;  /* 文字の下の余白が入らないように */
+}
+
 .book-cover small {
     font-size: 10px;
     font-weight: 600;

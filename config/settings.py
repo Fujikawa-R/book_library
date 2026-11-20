@@ -140,6 +140,13 @@ STATICFILES_DIRS = [
     BASE_DIR / "static",
 ]
 
+# django-bootstrap5（{% bootstrap_css %} {% bootstrap_javascript %}）も、CDN ではなく static/vendor のファイルを使う。
+# ネットにつながらない環境でもデザインが崩れないようにするため（static/vendor/README.md 参照）
+BOOTSTRAP5 = {
+    "css_url": {"url": "/" + STATIC_URL + "vendor/bootstrap-5.3.8/css/bootstrap.min.css"},
+    "javascript_url": {"url": "/" + STATIC_URL + "vendor/bootstrap-5.3.8/js/bootstrap.bundle.min.js"},
+}
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
