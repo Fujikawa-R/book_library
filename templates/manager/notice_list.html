@@ -6,7 +6,8 @@
 <style>
   .notice-wrap { max-width: 720px; }
   .notice-panel { background: #d9d9d9; }
-  .notice-row { background: #fff; }
+  .notice-row { background: #fff; flex-wrap: wrap; }
+  .notice-row:hover { background: #f4f6f8; }
   .unread-dot {
     width: .8rem; height: .8rem; border-radius: 50%;
     background: #ff3b3b; flex: none;
@@ -17,13 +18,19 @@
   }
   .legend { background: #fff; }
   .legend .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
-    .notice-row { flex-wrap: wrap; }
   .notice-main { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-  .notice-title {
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    overflow: hidden;
+    .notice-title { display: inline-block;max-width: 100%;vertical-align: bottom;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;
   }
+  
   .notice-side { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
+  .student-link {
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+  }
+  .student-link:hover {
+    color: var(--bs-primary);
+    text-decoration: underline;
+  }
 </style>
 {% endblock style %}
 
@@ -113,21 +120,25 @@
       <div class="notice-row d-flex align-items-center gap-3 px-3 py-3 rounded">
         {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
         {% else %}<span class="read-dot" aria-label="既読"></span>{% endif %}
-        <div class="flex-grow-1 text-break">
+        <div class="notice-main">
           <span class="fw-bold">{{ n.notice_class.name }}</span>
-          「{{ n.rental.book.title }}」
-          <small class="text-muted">{{ n.student.student_name }}</small>
+          <span class="notice-title" title="{{ n.rental.book.title }}">「{{ n.rental.book.title }}」</span>
+          <a href="{% url 'manager:user_detail' user_id=n.student.user_id %}"
+             class="small student-link"
+             title="{{ n.student.student_name }}の詳細を見る"><i class="bi bi-person"></i>{{ n.student.student_name }}</a>
           <div class="small text-body-secondary">
             貸出日 {{ n.rental.checkout_date|date:"Y/n/j" }}　返却期限 {{ n.rental.due_date|date:"Y/n/j" }}
           </div>
         </div>
-        {% if not n.is_seen %}
-        <form method="post" action="{% url 'manager:notice_mark_seen' n.pk %}" class="m-0 seen-form">
-          {% csrf_token %}
-          <input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <button type="submit" class="btn btn-outline-secondary btn-sm">既読にする</button>
-        </form>
-        {% endif %}
+        <div class="notice-side">
+          {% if not n.is_seen %}
+          <form method="post" action="{% url 'manager:notice_mark_seen' n.pk %}" class="m-0 seen-form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">既読にする</button>
+          </form>
+          {% endif %}
+        </div>
       </div>
       {% empty %}
       <div class="notice-row px-3 py-3 rounded text-muted">通知はありません。</div>
