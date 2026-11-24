@@ -1086,7 +1086,7 @@ def user_reactivate(request, user_id):
         messages.warning(
             request,
             f"{student.student_name} さんの無効化を取り消しました。"
-            f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎています。",
+            f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎているため、留年にしないと次回の自動処理で再び無効化されます。",
         )
     else:
         messages.success(request, f"{student.student_name} さんの無効化を取り消しました。")
