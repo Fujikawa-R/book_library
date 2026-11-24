@@ -15,25 +15,60 @@
 
         <!-- 検索フォーム -->
         <form class="search-form" method="get">
-            <div class="search-input-wrapper">
-                <svg viewBox="0 0 24 24" fill="none"
-                     stroke="currentColor" stroke-width="2">
-                    <circle cx="11" cy="11" r="7"></circle>
-                    <path d="m20 20-4-4"></path>
-                </svg>
+            <div class="search-row">
+                <div class="search-input-wrapper">
+                    <svg viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-4-4"></path>
+                    </svg>
 
-                <input
-                    type="search"
-                    id="search-input"
-                    name="q"
-                    placeholder="タイトル・著者名・ISBNで検索"
-                    value="{{ query }}"
-                >
+                    <input
+                        type="search"
+                        id="search-input"
+                        name="q"
+                        placeholder="タイトル・著者名・タグ・ISBNで検索"
+                        value="{{ query }}"
+                    >
             </div>
 
             <button type="submit" class="search-submit">
                 検索
             </button>
+            </div>
+
+            <!-- タグで絞り込み（図書詳細の口コミのタグ選択と同じ形。複数選ぶと全部付いている本だけ） -->
+            {% if tag_choices %}
+            <div class="search-tags">
+                <div class="search-tags-head">
+                    <span class="data-label">
+                        タグで絞り込み{% if selected_tag_ids %}（{{ selected_tag_ids|length }}個選択中）{% endif %}
+                    </span>
+                    {% if selected_tag_ids %}
+                        <a href="?{% if query %}q={{ query|urlencode }}&{% endif %}sort={{ sort|urlencode }}" class="tag-clear-link">選択を解除</a>
+                    {% endif %}
+                </div>
+
+                <!-- タグの絞り込み（送信しないので name なし） -->
+                <input type="search" class="tag-search-input" id="tag-search"
+                       placeholder="タグを検索" aria-label="タグを検索" autocomplete="off">
+
+                <!-- タグ一覧（範囲が大きいときは折りたたむ） -->
+                <div class="tag-input is-collapsed" id="tag-list">
+                    {% for tag in tag_choices %}
+                        <span class="tag-chip" data-name="{{ tag.name|lower }}">
+                            <input type="checkbox" name="tags" value="{{ tag.pk }}" id="tag-{{ tag.pk }}"
+                                   {% if tag.pk in selected_tag_ids %}checked{% endif %}>
+                            <label for="tag-{{ tag.pk }}">#{{ tag.name }}</label>
+                        </span>
+                    {% endfor %}
+                </div>
+                <p class="tag-search-empty" id="tag-search-empty" hidden>該当するタグがありません</p>
+                <button type="button" class="tag-toggle-btn" id="tag-toggle" hidden>すべて表示</button>
+            </div>
+            {% endif %}
+
+            <input type="hidden" name="sort" value="{{ sort }}">
         </form>
 
         <!-- ISBN検索 -->
@@ -44,12 +79,12 @@
 
         <!-- 並び替え -->
         <div class="filter-area">
-            <a href="?q={{ query|urlencode }}&sort=rating"
+            <a href="?{{ search_params }}&sort=rating"
                class="filter-btn {% if sort == 'rating' %}active{% endif %}">
                 評価順
             </a>
 
-            <a href="?q={{ query|urlencode }}&sort=stock"
+            <a href="?{{ search_params }}&sort=stock"
                class="filter-btn {% if sort == 'stock' %}active{% endif %}">
                 冊数順
             </a>
@@ -57,7 +92,11 @@
 
         <!-- 検索結果 -->
         <div class="result-header">
-            <h2>検索結果</h2>
+            <h2>
+                {% if selected_tag_names %}{% for name in selected_tag_names %}#{{ name }} {% endfor %}の本
+                {% elif tag_query %}#{{ tag_query }} の本
+                {% else %}検索結果{% endif %}
+            </h2>
             <span>{{ books|length }}冊の本</span>
         </div>
 
@@ -95,7 +134,6 @@
                         {% else %}
                             <p class="book-description is-empty">概要なし</p>
                         {% endif %}
-
                         <!-- 評価 -->
                         <div class="book-rating">
                             <span class="star">★</span>
@@ -157,6 +195,58 @@
             button.textContent = clamped ? "全て表示" : "閉じる";
         });
     });
+
+    // タグの絞り込み検索と、範囲が大きいタグ一覧の折りたたみ（図書詳細の口コミのタグ選択と同じ動き）
+    (function () {
+        const list = document.getElementById("tag-list");
+        if (!list) return;
+
+        const search = document.getElementById("tag-search");
+        const toggle = document.getElementById("tag-toggle");
+        const empty = document.getElementById("tag-search-empty");
+        const chips = Array.from(list.querySelectorAll(".tag-chip"));
+        let expanded = false;
+
+        // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
+        chips.filter(function (c) { return c.querySelector("input").checked; })
+             .reverse()
+             .forEach(function (c) { list.prepend(c); });
+
+        function collapsedHeight() {
+            return parseFloat(getComputedStyle(list).getPropertyValue("--collapsed-height")) || 0;
+        }
+
+        function update() {
+            const q = search.value.trim().toLowerCase();
+            let shown = 0;
+            chips.forEach(function (chip) {
+                const hit = !q || chip.dataset.name.includes(q);
+                chip.hidden = !hit;
+                if (hit) shown++;
+            });
+            empty.hidden = shown > 0;
+
+            // 一度広げて本来の高さを測り、はみ出すときだけ折りたたむ（検索中は全件表示）
+            list.classList.remove("is-collapsed");
+            const overflowing = list.scrollHeight > collapsedHeight() + 1;
+            list.classList.toggle("is-collapsed", !q && !expanded && overflowing);
+
+            toggle.hidden = !!q || !overflowing;
+            toggle.textContent = expanded ? "閉じる" : "すべて表示（" + chips.length + "件）";
+        }
+
+        search.addEventListener("input", update);
+        // タグ検索欄で Enter を押しても検索を実行しない（タグを探しているだけなので）
+        search.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") e.preventDefault();
+        });
+        toggle.addEventListener("click", function () {
+            expanded = !expanded;
+            update();
+        });
+
+        update();
+    })();
 
     // スキャン画面の「ISBN を手で入力」から来たとき（#isbn）は検索欄にカーソルを置く
     // （タイトル・著者名でも探せるよう、キーボードや入力内容は制限しない）
