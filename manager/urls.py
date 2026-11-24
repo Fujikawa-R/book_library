@@ -18,6 +18,7 @@ urlpatterns = [
     path("users/", views.user_list, name="user_list"),
     path("users/<int:user_id>/", views.user_detail, name="user_detail"),
     path("users/<int:user_id>/deactivate/", views.user_deactivate, name="user_deactivate"),
+    path("users/<int:user_id>/reactivate/", views.user_reactivate, name="user_reactivate"),
     path("users/<int:user_id>/extend/", views.user_extend_graduation, name="user_extend_graduation"),
     path("users/<int:user_id>/extend/cancel/", views.user_cancel_extension, name="user_cancel_extension"),
     # 学科
