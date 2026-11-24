@@ -1,5 +1,6 @@
 import logging
 import re
+from datetime import timedelta
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Q, Avg
@@ -281,6 +282,15 @@ def book_search(request):
 
 REVIEW_TAG_LIMIT = 5  # 1件の口コミに付けられるタグの上限
 TAG_NAME_MAX_LENGTH = Tag._meta.get_field("name").max_length
+REVIEW_DAYS_AFTER_RETURN = 7  # 生徒は返却日からこの日数後まで口コミを書ける
+
+
+def student_can_review(student, book):
+    """生徒がその本の口コミを書けるか（貸出中、または返却から7日以内。紛失扱いの貸出は対象外）。"""
+    oldest_return = timezone.localdate() - timedelta(days=REVIEW_DAYS_AFTER_RETURN)
+    return Rental.objects.filter(student=student, book=book, is_lost=False).filter(
+        Q(return_date__isnull=True) | Q(return_date__gte=oldest_return)
+    ).exists()
 
 
 @login_required
@@ -289,7 +299,7 @@ def book_detail(request, isbn):
     貸出停止中の本も、マイページの貸出履歴などから開けるように表示する（画面に「貸出停止中」と出す）。"""
     book = get_object_or_404(Book, isbn=isbn)
 
-    # 生徒は生徒として、管理者は無条件で口コミを書ける。それ以外（貸借PCなど）は閲覧のみ
+    # 生徒は貸出中か返却から一定期間内のみ、管理者はいつでも口コミを書ける。それ以外（貸借PCなど）は閲覧のみ
     student = Student.objects.filter(user=request.user).first()
     is_admin = request.user.role == User.Role.ADMIN or request.user.is_superuser
 
@@ -299,6 +309,9 @@ def book_detail(request, isbn):
         author = {"admin_user": request.user}
     else:
         author = None
+
+    # 投稿・編集できるか（自分の口コミの削除は期間外でもできる）
+    can_review = is_admin or (student is not None and student_can_review(student, book))
 
     # 削除済み（無効化）を含めて自分の口コミを取得する（1人1冊1件の制約があるため）
     my_review = None
@@ -323,6 +336,9 @@ def book_detail(request, isbn):
                 my_review.is_active = False
                 my_review.save(update_fields=["is_active", "updated_at"])
             return redirect("phone:book_detail", isbn=book.isbn)
+
+        elif not can_review:
+            error = f"口コミを書けるのは、貸出中または返却から{REVIEW_DAYS_AFTER_RETURN}日以内の本だけです。"
 
         else:
             point = request.POST.get("point", "")
@@ -387,7 +403,9 @@ def book_detail(request, isbn):
     return render(request, 'phone/book_detail.html', {
         'book': book,
         'book_tags': active_book_tags(book),
-        'can_review': author is not None,
+        'can_review': can_review,
+        'show_review_period': student is not None and not can_review,
+        'review_days_after_return': REVIEW_DAYS_AFTER_RETURN,
         'can_report': student is not None,  # 通報は生徒のみ（Report.student が必須のため）
         # 自分が通報済みの口コミは「通報済み」と表示する
         'reported_review_ids': set(

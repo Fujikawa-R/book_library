@@ -1,10 +1,13 @@
+from datetime import timedelta
 from unittest import mock
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Department, Student, User
 from library import slack
+from library.models import Book, Rental, Review
 
 
 @override_settings(SLACK_BOT_TOKEN="xoxb-test")
@@ -130,3 +133,94 @@ class PasswordResetSlackTests(TestCase):
         for _ in range(4):
             self.post()
         self.assertEqual(send_dm.call_count, 3)
+
+
+class ReviewPeriodTests(TestCase):
+    """生徒は貸出中か返却から7日以内だけ、管理者はいつでも口コミを書ける。"""
+
+    def setUp(self):
+        self.user = User.objects.create_user("s@example.com", "pass")
+        self.student = Student.objects.create(
+            user=self.user, student_no="1", student_name="生徒",
+            department=Department.objects.create(name="口コミテスト科"), enrollment_year=2025,
+        )
+        self.book = Book.objects.create(title="本", isbn="9784000000001")
+        self.url = reverse("phone:book_detail", args=[self.book.isbn])
+        self.client.force_login(self.user)
+
+    def rent(self, returned_days_ago=None, **kwargs):
+        today = timezone.localdate()
+        if returned_days_ago is not None:
+            kwargs["return_date"] = today - timedelta(days=returned_days_ago)
+        return Rental.objects.create(
+            student=self.student, book=self.book, checkout_date=today - timedelta(days=30), **kwargs)
+
+    def assertCanReview(self, expected):
+        form = 'id="review-form"'
+        self.assertEqual(form in self.client.get(self.url).content.decode(), expected)
+        res = self.client.post(self.url, {"point": "5"})
+        self.assertEqual(res.status_code, 302 if expected else 200)
+        self.assertEqual(Review.objects.filter(is_active=True).exists(), expected)
+
+    def test_never_borrowed(self):
+        self.assertCanReview(False)
+
+    def test_lending(self):
+        self.rent()
+        self.assertCanReview(True)
+
+    def test_returned_today(self):
+        self.rent(0)
+        self.assertCanReview(True)
+
+    def test_returned_7_days_ago(self):
+        self.rent(7)
+        self.assertCanReview(True)
+
+    def test_returned_8_days_ago(self):
+        self.rent(8)
+        self.assertCanReview(False)
+
+    def test_borrowed_again(self):
+        self.rent(20)
+        self.rent()
+        self.assertCanReview(True)
+
+    def test_lost(self):
+        self.rent(is_lost=True)
+        self.assertCanReview(False)
+
+    def test_other_book(self):
+        rental = self.rent()
+        rental.book = Book.objects.create(title="別の本", isbn="9784000000002")
+        rental.save()
+        self.assertCanReview(False)
+
+    def test_other_student(self):
+        rental = self.rent()
+        rental.student = Student.objects.create(
+            user=User.objects.create_user("s2@example.com", "pass"), student_no="2", student_name="別",
+            department=self.student.department, enrollment_year=2025,
+        )
+        rental.save()
+        self.assertCanReview(False)
+
+    def test_after_period_cannot_edit_but_can_delete(self):
+        self.rent(8)
+        review = Review.objects.create(student=self.student, book=self.book, point=3)
+        self.assertContains(self.client.get(self.url), 'id="review-delete-form"')
+        self.client.post(self.url, {"point": "5"})
+        review.refresh_from_db()
+        self.assertEqual(review.point, 3)
+        self.client.post(self.url, {"action": "delete"})
+        review.refresh_from_db()
+        self.assertFalse(review.is_active)
+
+    def test_admin_always(self):
+        self.client.force_login(
+            User.objects.create_user("a@example.com", "pass", role=User.Role.ADMIN))
+        self.assertCanReview(True)
+
+    def test_lender_never(self):
+        self.client.force_login(User.objects.create_lender(1))
+        self.assertCanReview(False)

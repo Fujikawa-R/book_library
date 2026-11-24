@@ -66,6 +66,15 @@
 
             </div>
 
+            <!-- 概要（登録されているときだけ。長いときは4行まで表示して「全て表示」） -->
+            {% if book.description %}
+                <div class="book-description">
+                    <span class="data-label">概要</span>
+                    <p class="description-text is-clamped" id="description-text">{{ book.description }}</p>
+                    <button type="button" class="description-more" id="description-more" hidden>全て表示</button>
+                </div>
+            {% endif %}
+
             <!-- 評価 -->
             <div class="book-rating">
                 <span class="rating-label">評価</span>
@@ -91,7 +100,7 @@
                     <p class="review-error">{{ error }}</p>
                 {% endif %}
 
-                <div class="my-review" id="my-review-view" {% if error %}hidden{% endif %}>
+                <div class="my-review" id="my-review-view" {% if error and can_review %}hidden{% endif %}>
                     {% if my_review %}
                         <div class="review-top">
                             <span class="review-stars">★ {{ my_review.point }}/5</span>
@@ -167,13 +176,17 @@
                         </div>
                     </form>
 
-                    {% if my_review %}
-                        <form method="post" class="review-delete-form" id="review-delete-form" {% if error %}hidden{% endif %}
-                              onsubmit="return confirm('口コミを削除しますか？');">
-                            {% csrf_token %}
-                            <button type="submit" name="action" value="delete" class="review-delete-btn">削除</button>
-                        </form>
-                    {% endif %}
+                {% elif show_review_period and not error %}
+                    <p class="empty-review">口コミを書けるのは、貸出中または返却から{{ review_days_after_return }}日以内の本だけです</p>
+                {% endif %}
+
+                {# 削除は口コミを書ける期間を過ぎてもできる #}
+                {% if my_review %}
+                    <form method="post" class="review-delete-form" id="review-delete-form" {% if error and can_review %}hidden{% endif %}
+                          onsubmit="return confirm('口コミを削除しますか？');">
+                        {% csrf_token %}
+                        <button type="submit" name="action" value="delete" class="review-delete-btn">削除</button>
+                    </form>
                 {% endif %}
 
             </div>
@@ -241,6 +254,18 @@
 </main>
 
 <script>
+    // 概要が4行より長いときだけ「全て表示」を出す
+    (function () {
+        const text = document.getElementById("description-text");
+        const more = document.getElementById("description-more");
+        if (!text || !more) return;
+        if (text.scrollHeight > text.clientHeight + 1) more.hidden = false;
+        more.addEventListener("click", function () {
+            const clamped = text.classList.toggle("is-clamped");
+            more.textContent = clamped ? "全て表示" : "閉じる";
+        });
+    })();
+
     // 「編集」で表示とフォームを切り替える
     (function () {
         const openBtn = document.getElementById("review-edit-open");

@@ -38,6 +38,16 @@
   .rental-row { position: relative; cursor: pointer; }
   .rental-row:hover .book-title a { text-decoration: underline !important; }
 
+  /* 無効化取消ボタン（テーマカラー） */
+  .btn-reactivate {
+    --bs-btn-bg: #2563eb;
+    --bs-btn-border-color: #2563eb;
+    --bs-btn-hover-bg: #1d4ed8;
+    --bs-btn-hover-border-color: #1d4ed8;
+    --bs-btn-active-bg: #1d4ed8;
+    --bs-btn-active-border-color: #1d4ed8;
+  }
+
   @media (max-width: 575.98px) {
     .user-header { grid-template-columns: 1fr 1fr 1fr; }
     .user-header > div:last-child {
@@ -144,9 +154,13 @@
     <button type="button" class="btn btn-secondary btn-lg px-5"
             data-bs-toggle="modal" data-bs-target="#extendModal"
             {% if student.is_deleted %}disabled{% endif %}>留年</button>
+    {% if student.is_deleted %}
+    <button type="button" class="btn btn-primary btn-reactivate btn-lg px-4"
+            data-bs-toggle="modal" data-bs-target="#reactivateModal">無効化取消</button>
+    {% else %}
     <button type="button" class="btn btn-secondary btn-lg px-5"
-            data-bs-toggle="modal" data-bs-target="#deactivateModal"
-            {% if student.is_deleted %}disabled{% endif %}>無効化</button>
+            data-bs-toggle="modal" data-bs-target="#deactivateModal">無効化</button>
+    {% endif %}
   </div>
 
   {# 留年の確認モーダル #}
@@ -214,6 +228,28 @@
       </form>
     </div>
   </div>
+
+  {# 無効化取消の確認モーダル #}
+  {% if student.is_deleted %}
+  <div class="modal fade" id="reactivateModal" tabindex="-1" aria-labelledby="reactivateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'manager:user_reactivate' user_id=student.user_id %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="reactivateModalLabel">無効化を取り消す</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          {{ student.student_name }} さんのアカウントを有効に戻します。よろしいですか？
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-primary btn-reactivate">有効に戻す</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
 
 </main>
 {% endblock content %}
