@@ -1,7 +1,7 @@
 from django.test import TestCase
 from django.urls import reverse, reverse_lazy
 
-from accounts.models import User
+from accounts.models import Department, User
 from library.models import NoticeClass, NoticeDate
 
 
@@ -138,3 +138,49 @@ class RegularNoticeAddTests(TestCase):
         res = self.client.post(self.url, self.post_data(rows, name="作られない"))
         self.assertEqual(res.status_code, 200)
         self.assertFalse(NoticeClass.objects.filter(name="作られない").exists())
+
+
+class DepartmentReactivateTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.active = Department.objects.create(name="有効な学科", course_years=2)
+        self.inactive = Department.objects.create(name="消した学科", course_years=4, is_active=False)
+        self.list_url = reverse("manager:department_list")
+        self.inactive_url = f"{self.list_url}?mode=inactive"
+
+    def reactivate(self, dept):
+        return self.client.post(reverse("manager:department_reactivate", args=[dept.pk]), follow=True)
+
+    def test_normal_list_shows_only_active(self):
+        res = self.client.get(self.list_url)
+        self.assertContains(res, "有効な学科")
+        self.assertNotContains(res, "消した学科")
+        self.assertContains(res, 'id="dept-form"')
+
+    def test_inactive_list_shows_only_inactive(self):
+        res = self.client.get(self.inactive_url)
+        self.assertContains(res, "消した学科")
+        self.assertNotContains(res, "有効な学科")
+        self.assertNotContains(res, 'id="dept-form"')
+
+    def test_reactivate(self):
+        res = self.reactivate(self.inactive)
+        self.assertRedirects(res, self.inactive_url)
+        self.assertContains(res, "「消した学科」を復活しました。")
+        self.inactive.refresh_from_db()
+        self.assertTrue(self.inactive.is_active)
+        self.assertEqual(self.inactive.course_years, 4)
+
+    def test_reactivate_active_department_does_nothing(self):
+        self.assertContains(self.reactivate(self.active), "無効化されていません")
+
+    def test_get_not_allowed(self):
+        res = self.client.get(reverse("manager:department_reactivate", args=[self.inactive.pk]))
+        self.assertEqual(res.status_code, 405)
+
+    def test_non_admin_forbidden(self):
+        self.client.force_login(User.objects.create_user(email="s@morijyobi.ac.jp", password="x"))
+        self.assertEqual(self.reactivate(self.inactive).status_code, 403)
+        self.inactive.refresh_from_db()
+        self.assertFalse(self.inactive.is_active)

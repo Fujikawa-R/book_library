@@ -24,6 +24,7 @@ urlpatterns = [
     # 学科
     path("departments/", views.department_list, name="department_list"),
     path("departments/<int:department_id>/deactivate/", views.department_deactivate, name="department_deactivate"),
+    path("departments/<int:department_id>/reactivate/", views.department_reactivate, name="department_reactivate"),
     # 貸出状況
     path("rentals/", views.rental_list, name="rental_list"),
     path("rentals/<int:rental_id>/", views.rental_detail, name="rental_detail"),
