@@ -3,7 +3,7 @@ import re
 from datetime import timedelta
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
-from django.db.models import Q, Avg
+from django.db.models import Avg, Q
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model, login, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
@@ -11,14 +11,14 @@ from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
+from django.utils.http import urlencode, urlsafe_base64_encode
 from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from accounts.models import User
-from library.models import Book, Rental, Report, ReportClass, Review, Tag
+from library.models import Book, BookTag, Rental, Report, ReportClass, Review, Tag
 from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
 from library import slack
@@ -243,8 +243,27 @@ def book_search(request):
     query = request.GET.get("q", "").strip()
     sort = request.GET.get("sort", "rating")
 
-    if query:
-        condition = Q(title__icontains=query) | Q(author__icontains=query)
+    # 「#タグ名」で始まる検索はタグだけで探す（タグのボタンを押したときもこの形）
+    tag_query = ""
+    if query.startswith(("#", "＃")):
+        tag_query = query.lstrip("#＃").strip()
+
+    if tag_query:
+        # タグ名と完全に同じものを優先し、なければタグ名の一部で探す
+        tag_books = Q(booktag__is_active=True)
+        if Tag.objects.filter(name__iexact=tag_query, booktag__is_active=True).exists():
+            tag_books &= Q(booktag__tag__name__iexact=tag_query)
+        else:
+            tag_books &= Q(booktag__tag__name__icontains=tag_query)
+        books = books.filter(tag_books).distinct()
+
+    elif query:
+        condition = (
+            Q(title__icontains=query)
+            | Q(author__icontains=query)
+            # 本に付いているタグ名でも探す（管理者が外したタグは除く）
+            | Q(booktag__is_active=True, booktag__tag__name__icontains=query)
+        )
 
         # ISBN（10桁/13桁・ハイフン可）が入力されたら ISBN でも探す
         isbn = normalize_isbn(query)
@@ -256,7 +275,22 @@ def book_search(request):
         if digits.isdigit() and len(digits) >= ISBN_PARTIAL_MIN_LENGTH:
             condition |= Q(isbn__contains=digits)
 
-        books = books.filter(condition)
+        books = books.filter(condition).distinct()  # タグが複数一致しても同じ本を1回だけ出す
+
+    # 選べるタグ＝貸出停止でない本に有効に付いているタグ（名前順）
+    tag_choices = list(
+        Tag.objects.filter(booktag__is_active=True, booktag__book__is_suspended=False)
+        .distinct().order_by("name")
+    )
+    # タグ一覧で選んだタグ。複数選んだときは、すべてのタグが付いている本だけにする
+    choice_ids = {tag.pk for tag in tag_choices}
+    selected_tag_ids = [
+        int(t) for t in dict.fromkeys(request.GET.getlist("tags")) if t.isdigit() and int(t) in choice_ids
+    ]
+    for tag_id in selected_tag_ids:
+        books = books.filter(
+            pk__in=BookTag.objects.filter(tag_id=tag_id, is_active=True).values("book_id")
+        )
 
     books = list(books)
 
@@ -286,10 +320,18 @@ def book_search(request):
             reverse=True
         )
 
+    # 並び替えのリンクに、今の検索条件（キーワード・選んだタグ）を引き継ぐ
+    search_params = urlencode([("q", query)] + [("tags", t) for t in selected_tag_ids])
+
     return render(request, "phone/book_search.html", {
         "books": books,
         "query": query,
         "sort": sort,
+        "tag_query": tag_query,
+        "tag_choices": tag_choices,
+        "selected_tag_ids": selected_tag_ids,
+        "selected_tag_names": [t.name for t in tag_choices if t.pk in selected_tag_ids],
+        "search_params": search_params,
     })
 
 REVIEW_TAG_LIMIT = 5  # 1件の口コミに付けられるタグの上限

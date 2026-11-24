@@ -53,7 +53,146 @@
 /* 検索フォーム */
 .search-form {
     display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.search-row {
+    display: flex;
     gap: 8px;
+}
+
+/* =========================
+   タグで絞り込み（図書詳細の口コミのタグ選択と同じ見た目）
+========================= */
+.search-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    background: white;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+}
+
+.search-tags-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.search-tags .data-label {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.tag-clear-link {
+    color: #2563eb;
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.tag-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px 8px 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: #f8fafc;
+    /* 左の虫眼鏡アイコン */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px center;
+    background-size: 15px 15px;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.tag-search-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+    background-color: white;
+}
+
+.tag-input {
+    --collapsed-height: 66px; /* 折りたたみ時はチップ約2行分 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    position: relative;
+}
+
+/* 長いタグ一覧を折りたたみ、下端をフェードさせる */
+.tag-input.is-collapsed {
+    max-height: var(--collapsed-height);
+    overflow: hidden;
+}
+
+.tag-input.is-collapsed::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 24px;
+    background: linear-gradient(rgba(255, 255, 255, 0), #fff);
+    pointer-events: none;
+}
+
+.tag-chip {
+    display: inline-flex;
+}
+
+.tag-chip[hidden],
+.tag-search-empty[hidden],
+.tag-toggle-btn[hidden] {
+    display: none;
+}
+
+.tag-input input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.tag-input label {
+    padding: 6px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: white;
+    color: #475569;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.tag-input input:checked + label {
+    border-color: #2563eb;
+    background-color: #2563eb;
+    color: white;
+}
+
+.tag-input input:focus-visible + label {
+    outline: 2px solid #93c5fd;
+}
+
+.tag-search-empty {
+    margin: 0;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.tag-toggle-btn {
+    align-self: flex-start;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 .search-input-wrapper {
