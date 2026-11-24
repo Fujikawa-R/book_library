@@ -66,6 +66,15 @@
 
             </div>
 
+            <!-- 概要（登録されているときだけ。長いときは4行まで表示して「全て表示」） -->
+            {% if book.description %}
+                <div class="book-description">
+                    <span class="data-label">概要</span>
+                    <p class="description-text is-clamped" id="description-text">{{ book.description }}</p>
+                    <button type="button" class="description-more" id="description-more" hidden>全て表示</button>
+                </div>
+            {% endif %}
+
             <!-- 評価 -->
             <div class="book-rating">
                 <span class="rating-label">評価</span>
@@ -241,6 +250,18 @@
 </main>
 
 <script>
+    // 概要が4行より長いときだけ「全て表示」を出す
+    (function () {
+        const text = document.getElementById("description-text");
+        const more = document.getElementById("description-more");
+        if (!text || !more) return;
+        if (text.scrollHeight > text.clientHeight + 1) more.hidden = false;
+        more.addEventListener("click", function () {
+            const clamped = text.classList.toggle("is-clamped");
+            more.textContent = clamped ? "全て表示" : "閉じる";
+        });
+    })();
+
     // 「編集」で表示とフォームを切り替える
     (function () {
         const openBtn = document.getElementById("review-edit-open");

@@ -279,8 +279,40 @@
 
 .book-description {
     font-size: 12px;
+    line-height: 1.6;
     color: #64748b;
     margin: 0 0 10px;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+/* 一覧では2行まで */
+.book-description.is-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.book-description.is-empty {
+    color: #94a3b8;
+}
+
+/* 「全て表示」「閉じる」 */
+.description-toggle {
+    display: block;
+    margin: -6px 0 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.description-toggle[hidden] {
+    display: none;
 }
 
 /* 評価 */

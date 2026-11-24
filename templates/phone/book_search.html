@@ -93,9 +93,13 @@
 
                         <h3>{{ book.title }}</h3>
 
-                        <p class="book-description">
-                            {{ book.description|default:"説明なし" }}
-                        </p>
+                        <!-- 概要は2行まで。長いときは「全て表示」で全文を出す -->
+                        {% if book.description %}
+                            <p class="book-description is-clamped">{{ book.description }}</p>
+                            <button type="button" class="description-toggle" hidden>全て表示</button>
+                        {% else %}
+                            <p class="book-description is-empty">概要なし</p>
+                        {% endif %}
 
                         <!-- 評価 -->
                         <div class="book-rating">
@@ -145,6 +149,20 @@
 </main>
 
 <script>
+    // 概要が2行に収まらない本だけ「全て表示」を出す。
+    // カードはリンクなので、ボタンを押したときは詳細画面に移らないようにする
+    document.querySelectorAll(".description-toggle").forEach(function (button) {
+        const text = button.previousElementSibling;
+        if (text.scrollHeight > text.clientHeight + 1) button.hidden = false;
+
+        button.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const clamped = text.classList.toggle("is-clamped");
+            button.textContent = clamped ? "全て表示" : "閉じる";
+        });
+    });
+
     // スキャン画面の「ISBN を手で入力」から来たとき（#isbn）は検索欄にカーソルを置く
     // （タイトル・著者名でも探せるよう、キーボードや入力内容は制限しない）
     document.addEventListener("DOMContentLoaded", function () {

@@ -82,6 +82,20 @@
       </div>
     </div>
 
+    {# 概要（openBD から取得するか、手で入力する） #}
+    <div class="mb-4">
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <label for="id_description" class="form-label mb-0">概要</label>
+        <button type="button" id="fetch-description-btn" class="btn btn-outline-primary btn-sm ms-auto edit-only d-none">
+          <i class="bi bi-cloud-download"></i> openBDから取得
+        </button>
+      </div>
+      <textarea class="form-control book-field" id="id_description" name="description" rows="5"
+                maxlength="2000" readonly
+                placeholder="概要は登録されていません。「編集」を押してから、入力するか「openBDから取得」を押してください。">{{ book.description }}</textarea>
+      <div id="description-status" class="form-text"></div>
+    </div>
+
     {# タグ一覧 #}
     <div class="d-flex align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0 me-2">タグ一覧</h2>
@@ -238,8 +252,46 @@
     // Enterで別の送信ボタン（一括削除など）が押されないようにする
     fields.forEach(function (f) {
       f.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') e.preventDefault();
+        if (e.key === 'Enter' && f.tagName !== 'TEXTAREA') e.preventDefault();  // 概要の欄は改行できるように
       });
+    });
+  })();
+</script>
+<script>
+  // 概要を openBD から取得して入れる（編集モード中だけ押せる）
+  (function () {
+    var btn = document.getElementById('fetch-description-btn');
+    var area = document.getElementById('id_description');
+    var status = document.getElementById('description-status');
+    if (!btn) return;
+
+    function pickDescription(record) {
+      var texts = (record.onix && record.onix.CollateralDetail && record.onix.CollateralDetail.TextContent) || [];
+      var byType = function (type) { return texts.find(function (t) { return t.TextType === type && t.Text; }); };
+      var found = byType('03') || byType('02');  // 内容紹介 → 短い説明（04=目次 などは使わない）
+      return found ? found.Text.trim() : '';
+    }
+
+    btn.addEventListener('click', function () {
+      if (area.value.trim() && !confirm('入力されている概要を、openBDの内容に置き換えます。よろしいですか？')) return;
+      btn.disabled = true;
+      status.textContent = '取得しています…';
+      fetch('https://api.openbd.jp/v1/get?isbn={{ book.isbn|urlencode }}')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var text = data && data[0] ? pickDescription(data[0]) : '';
+          if (text) {
+            area.value = text.slice(0, 2000);
+            status.textContent = 'openBDから取得しました。「保存」を押すと登録されます。';
+          } else {
+            status.textContent = 'openBDに概要がありませんでした。手で入力してください。';
+            area.focus();
+          }
+        })
+        .catch(function () {
+          status.textContent = '取得できませんでした（ネットにつながっていない可能性があります）。手で入力してください。';
+        })
+        .finally(function () { btn.disabled = false; });
     });
   })();
 </script>

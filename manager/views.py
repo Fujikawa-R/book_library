@@ -80,6 +80,7 @@ def book_list(request):
 
 
 MAX_QTY = 999
+DESCRIPTION_MAX_LENGTH = 2000  # 本の概要の最大文字数
  
  
 def _normalize_isbn(raw):
@@ -118,6 +119,7 @@ def _parse_books(raw_json):
         isbn = _normalize_isbn(row.get("isbn", ""))
         title = str(row.get("title", "")).strip()
         author = str(row.get("author", "")).strip()
+        description = str(row.get("description", "")).strip()
         try:
             qty = int(row.get("qty", 1))
         except (TypeError, ValueError):
@@ -138,11 +140,14 @@ def _parse_books(raw_json):
         if not 1 <= qty <= MAX_QTY:
             errors.append(f"{label}（{isbn}）: 冊数は1〜{MAX_QTY}の整数にしてください。")
             continue
+        if len(description) > DESCRIPTION_MAX_LENGTH:
+            errors.append(f"{label}（{isbn}）: 概要は{DESCRIPTION_MAX_LENGTH}文字以内にしてください。")
+            continue
  
         if isbn in merged:
             merged[isbn]["qty"] += qty
         else:
-            merged[isbn] = {"isbn": isbn, "title": title, "author": author, "qty": qty}
+            merged[isbn] = {"isbn": isbn, "title": title, "author": author, "description": description, "qty": qty}
  
     return list(merged.values()), errors
  
@@ -170,11 +175,15 @@ def book_add(request):
             )
             if updated:
                 increased += 1
+                # 登録済みの本に概要がまだなければ、今回の概要を入れる（入っていれば変えない）
+                if item["description"]:
+                    Book.objects.filter(isbn=item["isbn"], description="").update(description=item["description"])
             else:
                 Book.objects.create(
                     isbn=item["isbn"],
                     title=item["title"],
                     author=item["author"],
+                    description=item["description"],
                     total_copies=item["qty"],
                 )
                 created += 1
@@ -250,7 +259,9 @@ def book_detail(request, isbn):
                     copies = None
                 if copies is not None and copies >= 0:
                     book.total_copies = copies
-                book.save(update_fields=["title", "author", "total_copies"])
+                # 概要は空にもできる（長すぎる分は切り詰める）
+                book.description = request.POST.get("description", "").strip()[:DESCRIPTION_MAX_LENGTH]
+                book.save(update_fields=["title", "author", "total_copies", "description"])
  
                 # 既存タグの名前変更と、「タグを追加」で作った空行の新規タグ
                 current_ids = [t.pk for t in _get_tags(book)]
