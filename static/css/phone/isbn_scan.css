@@ -134,6 +134,46 @@
     color: #b91c1c;
 }
 
+/* 内カメは鏡のように左右反転して表示する（読み取りは元の映像で行うので影響なし） */
+.scanner-box.is-front #reader video {
+    transform: scaleX(-1);
+}
+
+/* 外カメ・内カメ切り替えボタン（映像の右上に重ねる） */
+.camera-switch {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background-color: rgba(15, 23, 42, 0.6);
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+.camera-switch svg {
+    width: 20px;
+    height: 20px;
+}
+
+.camera-switch:active {
+    transform: scale(0.95);
+}
+
+.camera-switch:disabled {
+    opacity: 0.6;
+}
+
 /* =========================
    ボタン
 ========================= */
