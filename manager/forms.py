@@ -1,6 +1,73 @@
 from django import forms
+from django.db.models import Q
+from django.utils import timezone
 
+from accounts.models import Department, Student
 from library.models import NoticeClass, NoticeDate
+
+
+class StudentForm(forms.ModelForm):
+    """生徒情報（学籍番号・氏名・学科・入学年）の編集フォーム。"""
+
+    ENROLLMENT_YEAR_MIN = 2000  # 新規登録（phone.views）と同じ
+
+    class Meta:
+        model = Student
+        fields = ["student_no", "student_name", "department", "enrollment_year"]
+        widgets = {
+            "student_no": forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+            "student_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+            "department": forms.Select(attrs={"class": "form-select"}),
+            "enrollment_year": forms.NumberInput(attrs={"class": "form-control"}),
+        }
+        error_messages = {
+            "student_no": {"unique": "この学籍番号はすでに登録されています。"},
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 有効な学科と、今の学科（無効化された学科に属していることもある）から選ぶ
+        self.fields["department"].queryset = Department.objects.filter(
+            Q(is_active=True) | Q(pk=self.instance.department_id)
+        ).order_by("name")
+        self.fields["department"].empty_label = None
+        self.fields["enrollment_year"].widget.attrs.update({
+            "min": self.ENROLLMENT_YEAR_MIN, "max": timezone.localdate().year,
+        })
+
+    def full_clean(self):
+        super().full_clean()
+        # エラーのある欄を赤枠にする
+        for name in self.errors:
+            if name in self.fields:
+                self.fields[name].widget.attrs["class"] += " is-invalid"
+
+    def clean_enrollment_year(self):
+        year = self.cleaned_data["enrollment_year"]
+        this_year = timezone.localdate().year
+        if not self.ENROLLMENT_YEAR_MIN <= year <= this_year:
+            raise forms.ValidationError(
+                f"入学年は{self.ENROLLMENT_YEAR_MIN}〜{this_year}年で入力してください。"
+            )
+        return year
+
+    def clean(self):
+        cleaned = super().clean()
+        department = cleaned.get("department")
+        year = cleaned.get("enrollment_year")
+        changed = {"department", "enrollment_year"} & set(self.changed_data)
+        # 有効な生徒の卒業日が過去になる変更は止める（次の自動処理で無効化されてしまうため）
+        if department and year and changed and self.instance.user.is_active:
+            graduation = Student(
+                department=department, enrollment_year=year,
+                graduation_extension=self.instance.graduation_extension,
+            ).graduation_date
+            if graduation < timezone.localdate():
+                self.add_error(
+                    "enrollment_year",
+                    f"この学科と入学年では卒業日（{graduation:%Y/%m/%d}）が過ぎてしまいます。",
+                )
+        return cleaned
 
 
 class NoticeClassForm(forms.ModelForm):
