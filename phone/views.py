@@ -55,6 +55,9 @@ def admin_mypage(request):
 def mypage(request):
     student = Student.objects.select_related("user").filter(user=request.user).first()
     if student is None:
+        # 貸借PCアカウントは貸借PCの画面へ
+        if request.user.role == User.Role.LENDER:
+            return redirect("lender:standby")
         # 管理者は Student を持たないので管理者用マイページへ
         if is_admin_user(request.user):
             return admin_mypage(request)
@@ -96,8 +99,17 @@ def is_admin_user(user):
 
 
 class PhoneLoginView(LoginView):
-    """スマホ用ログイン。生徒・管理者とも phone のマイページへ（LOGIN_REDIRECT_URL）。"""
-    template_name = "registration/phone_login.html"
+    """スマホ用ログイン。生徒・管理者は phone のマイページへ（LOGIN_REDIRECT_URL）、
+    貸借PCアカウントは貸借PCの待機画面へ。"""
+    template_name = "registration/login.html"
+
+    def get_success_url(self):
+        if self.request.user.role == User.Role.LENDER:
+            # 貸借PCは lender の画面以外に用はないので、next が lender 以外を指していても待機画面へ
+            lender_home = reverse("lender:standby")
+            url = self.get_redirect_url()
+            return url if url.startswith(lender_home) else lender_home
+        return super().get_success_url()
 
 
 def check_student_name(name):
