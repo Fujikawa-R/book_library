@@ -1050,6 +1050,34 @@ def user_deactivate(request, user_id):
 
 @admin_required
 @require_POST
+def user_reactivate(request, user_id):
+    """無効化の取り消し。User.is_active を True に戻す。"""
+    student = get_object_or_404(
+        Student.objects.select_related("user", "department"), user_id=user_id
+    )
+    user = student.user
+
+    if user.is_active:
+        messages.info(request, f"{student.student_name} さんは無効化されていません。")
+        return redirect("manager:user_detail", user_id=user_id)
+
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+
+    # 卒業日を過ぎていても戻せるようにする（有効に戻さないと留年の操作ができないため）
+    if student.graduation_date < timezone.localdate():
+        messages.warning(
+            request,
+            f"{student.student_name} さんの無効化を取り消しました。"
+            f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎています。",
+        )
+    else:
+        messages.success(request, f"{student.student_name} さんの無効化を取り消しました。")
+    return redirect("manager:user_detail", user_id=user_id)
+
+
+@admin_required
+@require_POST
 def user_extend_graduation(request, user_id):
     """留年。卒業年の延長を1年増やす（無効化されるのも1年後ろにずれる）。"""
     student = get_object_or_404(
