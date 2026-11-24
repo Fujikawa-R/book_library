@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.contrib import messages
@@ -469,7 +470,7 @@ def _save_departments(post):
     for dept, name, _ in to_update:
         if name != dept.name and name in inactive:
             errors.append(
-                f"「{name}」は削除済みの学科です。名前を変えずに「学科を追加」から追加すると復元できます。"
+                f"「{name}」は削除済みの学科です。「無効学科」の一覧から復活できます。"
             )
 
     if errors:
@@ -513,12 +514,17 @@ def department_list(request):
                 messages.info(request, f"削除済みだった「{name}」を復元しました。")
         return redirect("manager:department_list")
 
+    # mode: "" = 通常（有効な学科） / "inactive" = 無効化された学科
+    mode = "inactive" if request.GET.get("mode") == "inactive" else ""
     departments = (
-        Department.objects.filter(is_active=True)
+        Department.objects.filter(is_active=(mode != "inactive"))
         .annotate(active_students=ACTIVE_STUDENTS)
         .order_by("id")
     )
-    return render(request, "manager/department_list.html", {"departments": departments})
+    return render(request, "manager/department_list.html", {
+        "departments": departments,
+        "mode": mode,
+    })
 
 
 SOON_DAYS = 3  # 返却日まで何日以内を「期限間近」とするか（運用に合わせて変更）
@@ -1149,6 +1155,22 @@ def user_cancel_extension(request, user_id):
 def department_deactivate(request, department_id):
     # TODO: 学科の無効化（アクティブな生徒がいないときのみ）
     return redirect("manager:department_list")
+
+
+@admin_required
+@require_POST
+def department_reactivate(request, department_id):
+    """無効化された学科の復活。Department.is_active を True に戻す。"""
+    dept = get_object_or_404(Department, pk=department_id)
+
+    if dept.is_active:
+        messages.info(request, f"「{dept.name}」は無効化されていません。")
+    else:
+        dept.is_active = True
+        dept.save(update_fields=["is_active"])
+        messages.success(request, f"「{dept.name}」を復活しました。")
+    # 続けて復活できるように、無効学科の一覧へ戻る
+    return redirect(f"{reverse('manager:department_list')}?mode=inactive")
 
 
 @admin_required
