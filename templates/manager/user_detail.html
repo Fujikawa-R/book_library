@@ -38,8 +38,8 @@
   .rental-row { position: relative; cursor: pointer; }
   .rental-row:hover .book-title a { text-decoration: underline !important; }
 
-  /* 無効化取消ボタン（テーマカラー） */
-  .btn-reactivate {
+  /* 編集・無効化取消ボタン（テーマカラー） */
+  .btn-theme {
     --bs-btn-bg: #2563eb;
     --bs-btn-border-color: #2563eb;
     --bs-btn-hover-bg: #1d4ed8;
@@ -63,9 +63,15 @@
 <main class="page-container">
   <div class="page-header">
     <h1 class="page-title"><i class="bi bi-person"></i>ユーザー詳細</h1>
-    <a href="{% url 'manager:user_list' %}" class="btn btn-outline-secondary">
-      <i class="bi bi-arrow-left me-1"></i>一覧に戻る
-    </a>
+    <div class="page-header-actions">
+      <button type="button" class="btn btn-primary btn-theme"
+              data-bs-toggle="modal" data-bs-target="#editModal">
+        <i class="bi bi-pencil me-1"></i>編集
+      </button>
+      <a href="{% url 'manager:user_list' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+      </a>
+    </div>
   </div>
 
   {% if student.is_deleted %}
@@ -155,12 +161,52 @@
             data-bs-toggle="modal" data-bs-target="#extendModal"
             {% if student.is_deleted %}disabled{% endif %}>留年</button>
     {% if student.is_deleted %}
-    <button type="button" class="btn btn-primary btn-reactivate btn-lg px-4"
+    <button type="button" class="btn btn-primary btn-theme btn-lg px-4"
             data-bs-toggle="modal" data-bs-target="#reactivateModal">無効化取消</button>
     {% else %}
     <button type="button" class="btn btn-secondary btn-lg px-5"
             data-bs-toggle="modal" data-bs-target="#deactivateModal">無効化</button>
     {% endif %}
+  </div>
+
+  {# 生徒情報の編集モーダル #}
+  <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'manager:user_edit' user_id=student.user_id %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="editModalLabel">生徒情報の編集</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="{{ form.student_no.id_for_label }}" class="form-label">学籍番号</label>
+            {{ form.student_no }}
+            {% for error in form.student_no.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label for="{{ form.student_name.id_for_label }}" class="form-label">氏名</label>
+            {{ form.student_name }}
+            {% for error in form.student_name.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label for="{{ form.department.id_for_label }}" class="form-label">学科</label>
+            {{ form.department }}
+            {% for error in form.department.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label for="{{ form.enrollment_year.id_for_label }}" class="form-label">入学年</label>
+            {{ form.enrollment_year }}
+            {% for error in form.enrollment_year.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="small text-body-secondary">学年と卒業年は、入学年と学科から自動で計算されます。</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-primary btn-theme">保存</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   {# 留年の確認モーダル #}
@@ -244,7 +290,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
-          <button type="submit" class="btn btn-primary btn-reactivate">有効に戻す</button>
+          <button type="submit" class="btn btn-primary btn-theme">有効に戻す</button>
         </div>
       </form>
     </div>
@@ -253,3 +299,12 @@
 
 </main>
 {% endblock content %}
+
+{% block script %}
+{% if form.errors %}
+<script>
+  // 入力エラーがあるときは編集モーダルを開いた状態で表示する
+  bootstrap.Modal.getOrCreateInstance(document.getElementById("editModal")).show();
+</script>
+{% endif %}
+{% endblock script %}
