@@ -7,6 +7,11 @@
   #isbn[readonly] { background-color: #fff; cursor: default; }
   .book-table th { background-color: #f8f9fa; }
   .qty-input { width: 5rem; }
+  /* 本ごとの概要の行（タイトルの行のすぐ下） */
+  .desc-row td { border-top: 0; padding-top: 0; }
+  .desc-row summary { cursor: pointer; font-size: .875rem; color: var(--bs-secondary-color); }
+  .desc-row summary .desc-preview { color: var(--bs-body-color); }
+  .desc-input { font-size: .9rem; }
 </style>
 {% endblock style %}
 
@@ -88,14 +93,64 @@
     return (10 - (sum % 10)) % 10 === Number(s[12]);
   }
 
+  // openBD の内容紹介を取り出す（03=内容紹介 → 02=短い説明）。04=目次 などは概要ではないので使わない
+  function pickDescription(record) {
+    const texts = (record.onix && record.onix.CollateralDetail && record.onix.CollateralDetail.TextContent) || [];
+    const byType = type => texts.find(t => t.TextType === type && t.Text);
+    const found = byType('03') || byType('02');
+    return found ? found.Text.trim() : '';
+  }
+
   async function fetchBookInfo(isbn) {
     try {
       const r = await fetch('https://api.openbd.jp/v1/get?isbn=' + isbn);
       const data = await r.json();
       const s = data && data[0] && data[0].summary;
-      if (s && s.title) return { title: s.title, author: s.author || '' };
+      if (s && s.title) return { title: s.title, author: s.author || '', description: pickDescription(data[0]) };
     } catch (e) { /* 取得できない */ }
     return null;
+  }
+
+  // 概要の行。取得できたときは閉じておき（押すと開いて編集できる）、なければ開いて入力してもらう
+  function renderDescriptionRow(b, label) {
+    const tr = document.createElement('tr');
+    tr.className = 'desc-row';
+    const td = document.createElement('td');
+    td.colSpan = 3;
+
+    const details = document.createElement('details');
+    details.open = b.descOpen;
+    details.addEventListener('toggle', () => { b.descOpen = details.open; });
+
+    const summary = document.createElement('summary');
+    const updateSummary = () => {
+      summary.textContent = '';
+      if (b.description.trim()) {
+        summary.append('概要' + (b.descFromApi ? '（openBDから取得）' : '') + '：');
+        const preview = document.createElement('span');
+        preview.className = 'desc-preview';
+        const text = b.description.trim().replace(/\s+/g, ' ');
+        preview.textContent = text.length > 40 ? text.slice(0, 40) + '…' : text;
+        summary.append(preview);
+      } else {
+        summary.append('概要が見つかりませんでした。入力してください（任意）');
+      }
+    };
+    updateSummary();
+
+    const ta = document.createElement('textarea');
+    ta.className = 'form-control form-control-sm desc-input mt-1';
+    ta.rows = 4;
+    ta.maxLength = 2000;
+    ta.placeholder = 'どんな本かを簡単に書いてください（例：Pythonの基本文法を、例題を解きながら学べる入門書）';
+    ta.value = b.description;
+    ta.setAttribute('aria-label', label + ' の概要');
+    ta.addEventListener('input', () => { b.description = ta.value; b.descFromApi = false; updateSummary(); });
+
+    details.append(summary, ta);
+    td.appendChild(details);
+    tr.appendChild(td);
+    return tr;
   }
 
   function render() {
@@ -174,6 +229,7 @@
 
       tr.append(tdTitle, tdAuthor, tdQty);
       listEl.appendChild(tr);
+      listEl.appendChild(renderDescriptionRow(b, label));
     }
     confirmBtn.disabled = false;
   }
@@ -197,10 +253,13 @@
     const info = await fetchBookInfo(isbn);
     addBtn.disabled = false; addSpinner.classList.add('d-none');
     if (info) {
-      books.set(isbn, { isbn, title: info.title, author: info.author, qty: 1 });
-      say('追加しました。', 'success');
+      const hasDesc = !!info.description;
+      books.set(isbn, { isbn, title: info.title, author: info.author, qty: 1,
+                        description: info.description, descFromApi: hasDesc, descOpen: !hasDesc });
+      say(hasDesc ? '追加しました。' : '追加しました。概要が見つからなかったので、必要なら一覧に入力してください。', 'success');
     } else {
-      books.set(isbn, { isbn, title: '', author: '', qty: 1, manual: true });
+      books.set(isbn, { isbn, title: '', author: '', qty: 1, manual: true,
+                        description: '', descFromApi: false, descOpen: true });
       say('書誌情報を取得できませんでした。一覧にタイトルと著者を入力してください。', 'warning');
     }
     isbnInput.value = '';
@@ -229,7 +288,7 @@
   document.addEventListener('keydown', e => {
     if (manualMode) return;
     const t = e.target;
-    if (t instanceof HTMLElement && ['INPUT', 'BUTTON', 'SELECT'].includes(t.tagName) && t !== isbnInput) return;
+    if (t instanceof HTMLElement && ['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA'].includes(t.tagName) && t !== isbnInput) return;
     const now = Date.now();
     if (now - lastKeyAt > 100) buffer = '';
     lastKeyAt = now;
@@ -253,7 +312,8 @@
       say('タイトルが未入力の本があります。タイトルを入力してください。', 'danger');
       return;
     }
-    const payload = [...books.values()].map(b => ({ isbn: b.isbn, title: b.title.trim(), author: b.author.trim(), qty: b.qty }));
+    const payload = [...books.values()].map(b => ({ isbn: b.isbn, title: b.title.trim(), author: b.author.trim(),
+                                                    description: (b.description || '').trim(), qty: b.qty }));
     const total = payload.reduce((s, b) => s + b.qty, 0);
     if (!confirm(payload.length + '種類・合計' + total + '冊を登録します。よろしいですか？')) {
       e.preventDefault();

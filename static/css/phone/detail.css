@@ -68,6 +68,43 @@
     font-weight: 600;
 }
 
+/* 概要 */
+.book-description {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.description-text {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #334155;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.description-text.is-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.description-more[hidden] {
+    display: none;
+}
+
+.description-more {
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 600;
+}
+
 .data-value {
     font-size: 14px;
     color: #0f172a;

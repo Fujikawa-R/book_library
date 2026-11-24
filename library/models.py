@@ -65,6 +65,8 @@ class Book(models.Model):
     author = models.CharField("著者", max_length=255, blank=True)
     isbn = models.CharField("ISBN", max_length=13, unique=True)  # ハイフンなし13桁に正規化して保存する
     edition_year = models.PositiveSmallIntegerField("出版年", null=True, blank=True)
+    # 本の内容紹介。追加時に openBD から取れればその文、取れなければ管理者が入力する（空でもよい）
+    description = models.TextField("概要", blank=True)
     total_copies = models.PositiveIntegerField("冊数", default=1)  # 紛失時は減らす
     is_suspended = models.BooleanField("貸出停止", default=False)
     created_at = models.DateTimeField("登録日時", default=timezone.now)
