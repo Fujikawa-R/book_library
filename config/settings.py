@@ -57,6 +57,10 @@ ALLOWED_EMAIL_DOMAINS = ['morijyobi.ac.jp']
 # Slack Bot Token（.env の SLACK_BOT_TOKEN から読む。未設定なら Slack 連携をスキップ）
 SLACK_BOT_TOKEN = config('SLACK_BOT_TOKEN', default='')
 
+# 生徒がスマホで開くときのサイトのURL（例: https://yomyom.example.com）。Slack の通知に載せるリンクに使う。
+# 空なら、そのとき開いている画面のURL（貸借PCなら貸借PCが開いているアドレス）から作る
+SITE_URL = config('SITE_URL', default='').rstrip('/')
+
 LOGIN_URL = 'phone:login'
 LOGIN_REDIRECT_URL = 'phone:mypage'
 
