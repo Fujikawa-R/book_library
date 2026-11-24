@@ -2,7 +2,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from django.contrib.auth import authenticate
+from django.contrib.auth.backends import AllowAllUsersModelBackend
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -132,7 +132,10 @@ def _auth_by_password(request):
     student = Student.objects.select_related("user").filter(student_no=student_no).first()
     user = None
     if student:
-        user = authenticate(request, username=student.user.get_username(), password=password)
+        # 無効化されたユーザーも返却できるよう、is_active を問わず認証するバックエンドを直接使う
+        user = AllowAllUsersModelBackend().authenticate(
+            request, username=student.user.get_username(), password=password
+        )
 
     if user is None:
         # 存在しない学籍番号でも数えて、登録の有無を推測されないようにする
@@ -155,6 +158,9 @@ def _auth_by_qr(raw):
     return qr.student
 
 def _register_loans(student, isbns):
+    if not student.user.is_active:
+        raise ValueError("このアカウントは無効化されているため、貸出できません")
+
     # 同時操作で在庫が食い違わないよう、対象の本をロックして取得する
     books = list(Book.objects.select_for_update().filter(isbn__in=isbns))
     if len(books) != len(isbns):
@@ -232,7 +238,7 @@ def auth_submit(request, mode):
         except AuthLocked:
             return fail(f"認証に失敗した回数が多いため、{LOCK_SECONDS // 60}分後にもう一度お試しください", 429)
         error = "学籍番号またはパスワードが正しくありません"
-    if student is None or student.is_deleted:
+    if student is None:
         return fail(error)
 
     # 2. 選択済みの本
