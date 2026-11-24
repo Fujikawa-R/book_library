@@ -27,8 +27,22 @@
         {% endif %}
 
         <!-- カメラ映像 -->
-        <div class="scanner-box">
+        <div class="scanner-box" id="scanner-box">
             <div id="reader"></div>
+
+            <!-- 外カメ・内カメの切り替え（カメラが2つ以上あるときだけ出す） -->
+            <button type="button" class="camera-switch" id="switch-button" hidden
+                aria-label="内カメラに切り替え">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3" />
+                    <path d="M4 8V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3" />
+                    <polyline points="16 5 20 8 16 11" />
+                    <polyline points="8 19 4 16 8 13" />
+                    <circle cx="12" cy="12" r="2.5" />
+                </svg>
+                <span id="switch-label">内カメ</span>
+            </button>
 
             <!-- カメラ起動前 -->
             <div class="scanner-placeholder" id="scanner-placeholder">
@@ -68,11 +82,42 @@
 
         const startButton = document.getElementById("start-button");
         const stopButton = document.getElementById("stop-button");
+        const switchButton = document.getElementById("switch-button");
+        const switchLabel = document.getElementById("switch-label");
+        const scannerBox = document.getElementById("scanner-box");
         const placeholder = document.getElementById("scanner-placeholder");
         const status = document.getElementById("scan-status");
 
         let scanner = null;
         let found = false;
+
+        // 使うカメラ。"environment" = 外カメ（背面）、"user" = 内カメ（前面）
+        // 前回選んだほうを覚えておく（保存できないブラウザでは毎回外カメ）
+        const FACING_KEY = "isbnScanFacing";
+        let facing = "environment";
+        try {
+            if (localStorage.getItem(FACING_KEY) === "user") facing = "user";
+        } catch (e) {}
+
+        function updateSwitchButton() {
+            const next = facing === "user" ? "外カメ" : "内カメ";
+            switchLabel.textContent = next;
+            switchButton.setAttribute("aria-label", next + "ラに切り替え");
+            // 内カメは鏡のように左右反転して表示（読み取りには影響しない）
+            scannerBox.classList.toggle("is-front", facing === "user");
+        }
+        updateSwitchButton();
+
+        // カメラが2つ以上あるときだけ切り替えボタンを出す（カメラの許可をもらった後でないと数えられない）
+        async function showSwitchIfAvailable() {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cams = devices.filter(d => d.kind === "videoinput");
+                switchButton.hidden = cams.length < 2;
+            } catch (e) {
+                switchButton.hidden = true;
+            }
+        }
 
         function showStatus(text, isError = false) {
             status.textContent = text;
@@ -83,6 +128,7 @@
             startButton.hidden = running;
             stopButton.hidden = !running;
             placeholder.hidden = running;
+            if (!running) switchButton.hidden = true;
         }
 
         // ISBN-13 のチェックデジット確認（読み間違い防止）
@@ -126,6 +172,22 @@
             });
         }
 
+        function startScanner() {
+            return scanner.start(
+                { facingMode: facing },
+                {
+                    fps: 10,
+                    // バーコードは横長なので読み取り枠も横長にする
+                    qrbox: (w, h) => ({
+                        width: Math.floor(w * 0.85),
+                        height: Math.floor(Math.min(h, w) * 0.4),
+                    }),
+                },
+                onScan,
+                () => {}   // 読み取れていないフレームは無視
+            );
+        }
+
         // カメラ起動
         startButton.addEventListener("click", async function () {
             if (typeof Html5Qrcode === "undefined") {
@@ -147,26 +209,44 @@
             showStatus("カメラを起動しています…");
 
             try {
-                await scanner.start(
-                    { facingMode: "environment" },   // 背面カメラ
-                    {
-                        fps: 10,
-                        // バーコードは横長なので読み取り枠も横長にする
-                        qrbox: (w, h) => ({
-                            width: Math.floor(w * 0.85),
-                            height: Math.floor(Math.min(h, w) * 0.4),
-                        }),
-                    },
-                    onScan,
-                    () => {}   // 読み取れていないフレームは無視
-                );
+                await startScanner();
                 setRunning(true);
                 showStatus("バーコードを枠に合わせてください");
+                showSwitchIfAvailable();
             } catch (e) {
                 console.error(e);
                 showStatus("カメラを起動できませんでした。ブラウザのカメラ許可を確認してください。", true);
             } finally {
                 startButton.disabled = false;
+            }
+        });
+
+        // 外カメ ⇔ 内カメ の切り替え（いったん止めて、もう一方のカメラで起動し直す）
+        switchButton.addEventListener("click", async function () {
+            if (!scanner || found) return;
+            const prev = facing;
+            facing = facing === "user" ? "environment" : "user";
+            switchButton.disabled = true;
+            showStatus("カメラを切り替えています…");
+            try {
+                if (scanner.isScanning) await scanner.stop();
+                await startScanner();
+                try { localStorage.setItem(FACING_KEY, facing); } catch (e) {}
+                showStatus("バーコードを枠に合わせてください");
+            } catch (e) {
+                console.error(e);
+                // 切り替えられなかったら元のカメラに戻す
+                facing = prev;
+                try {
+                    if (!scanner.isScanning) await startScanner();
+                    showStatus("カメラを切り替えられませんでした。", true);
+                } catch (e2) {
+                    setRunning(false);
+                    showStatus("カメラを起動できませんでした。もう一度「カメラを起動」を押してください。", true);
+                }
+            } finally {
+                updateSwitchButton();
+                switchButton.disabled = false;
             }
         });
 
