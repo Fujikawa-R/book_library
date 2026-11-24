@@ -91,7 +91,7 @@
                     <p class="review-error">{{ error }}</p>
                 {% endif %}
 
-                <div class="my-review" id="my-review-view" {% if error %}hidden{% endif %}>
+                <div class="my-review" id="my-review-view" {% if error and can_review %}hidden{% endif %}>
                     {% if my_review %}
                         <div class="review-top">
                             <span class="review-stars">★ {{ my_review.point }}/5</span>
@@ -167,13 +167,17 @@
                         </div>
                     </form>
 
-                    {% if my_review %}
-                        <form method="post" class="review-delete-form" id="review-delete-form" {% if error %}hidden{% endif %}
-                              onsubmit="return confirm('口コミを削除しますか？');">
-                            {% csrf_token %}
-                            <button type="submit" name="action" value="delete" class="review-delete-btn">削除</button>
-                        </form>
-                    {% endif %}
+                {% elif show_review_period and not error %}
+                    <p class="empty-review">口コミを書けるのは、貸出中または返却から{{ review_days_after_return }}日以内の本だけです</p>
+                {% endif %}
+
+                {# 削除は口コミを書ける期間を過ぎてもできる #}
+                {% if my_review %}
+                    <form method="post" class="review-delete-form" id="review-delete-form" {% if error and can_review %}hidden{% endif %}
+                          onsubmit="return confirm('口コミを削除しますか？');">
+                        {% csrf_token %}
+                        <button type="submit" name="action" value="delete" class="review-delete-btn">削除</button>
+                    </form>
                 {% endif %}
 
             </div>
