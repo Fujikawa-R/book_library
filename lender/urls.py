@@ -20,6 +20,8 @@ register_converter(ModeConverter, "mode")
 
 urlpatterns = [
     path("", views.standby, name="standby"),
+    # 貸借PCのログアウト（画面には出さず、隠し操作から開くダイアログでパスワードを入れて POST する）
+    path("logout/", views.lender_logout, name="logout"),
     path("scan/isbn/<mode:mode>/", views.isbn_scan, name="isbn_scan"),
     path("scan/qr/<mode:mode>/", views.qr_scan, name="qr_scan"),
     path("auth/submit/<mode:mode>/", views.auth_submit, name="auth_submit"), 

@@ -27,6 +27,34 @@ MAX_LOANS = 2
 MAX_FAILS = 5
 LOCK_SECONDS = 5 * 60
 
+LOGOUT_MAX_FAILS = 5          # 隠しログアウトのパスワード間違いは5回まで
+LOGOUT_LOCK_SECONDS = 5 * 60  # 超えたら5分間ログアウトできない
+
+
+@lender_required
+@require_POST
+def lender_logout(request):
+    """隠しログアウト。この貸借PCアカウントのパスワードが合っているときだけログアウトする。
+    画面を移動せずに結果を返す（JSON）。間違いが続くと一定時間ロックする。"""
+    from django.contrib.auth import logout
+
+    key = f"lender_logout_fail:{request.user.pk}"
+    fails = cache.get(key, 0)
+    if fails >= LOGOUT_MAX_FAILS:
+        return JsonResponse(
+            {"ok": False, "error": "パスワードを続けて間違えたため、しばらくログアウトできません。5分ほど待ってください。"},
+            status=429,
+        )
+
+    password = request.POST.get("password", "")
+    if not password or not request.user.check_password(password):
+        cache.set(key, fails + 1, LOGOUT_LOCK_SECONDS)
+        return JsonResponse({"ok": False, "error": "パスワードが違います。"}, status=400)
+
+    cache.delete(key)
+    logout(request)
+    return JsonResponse({"ok": True, "redirect": reverse("phone:login")})
+
 @lender_required
 def standby(request):
     return render(request, "lender/await.html")
