@@ -125,7 +125,7 @@ async function addBook(raw) {
 
 // ボタンなど操作可能な要素以外へフォーカスが移ったときは、リーダー入力を受けるため入力欄に戻す
 input.addEventListener("blur", (e) => {
-  if (!e.relatedTarget) {
+  if (!e.relatedTarget && !document.querySelector(".modal.show")) {  // ダイアログ表示中は戻さない
     setTimeout(() => input.focus(), 0);
   }
 });

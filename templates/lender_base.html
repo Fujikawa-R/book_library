@@ -53,6 +53,13 @@
       background: #fff;
       color: #1d4ed8;
     }
+
+    /* ロゴの長押し中に、文字の選択や長押しメニューが出ないように */
+    #app-logo {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
     
     .app-steps {
       display: flex;
@@ -102,7 +109,7 @@
 </head>
 <body>
   <header class="app-header">
-    <a href="" class="app-header__title">
+    <a href="" class="app-header__title" id="app-logo">
       <i class="bi bi-book-half"></i>
         yomyom
     </a>
@@ -153,7 +160,103 @@
       resetTimer();
     })();
   </script>
+  {# 管理者用：隠しログアウト。ロゴを5秒長押し、または Ctrl+Shift+Alt+L で確認ダイアログを開く #}
+  <div class="modal fade" id="lenderLogoutModal" tabindex="-1" aria-labelledby="lenderLogoutModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'lender:logout' %}" class="modal-content text-start" id="lenderLogoutForm">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="lenderLogoutModalLabel">
+            <i class="bi bi-shield-lock me-1"></i>管理者メニュー
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-3">
+            この貸借PCからログアウトします。<br>
+            <small class="text-secondary">ログアウトすると、もう一度ログインするまで貸出・返却ができなくなります。</small>
+          </p>
+          <label for="lenderLogoutPassword" class="form-label">この貸借PCアカウントのパスワード</label>
+          {# ブラウザが保存したパスワードを自動で入れないように new-password にしている #}
+          <input type="password" class="form-control" id="lenderLogoutPassword" name="password"
+                 autocomplete="new-password" required>
+          <div class="invalid-feedback" id="lenderLogoutError"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-danger" id="lenderLogoutSubmit">
+            <i class="bi bi-box-arrow-right me-1"></i>ログアウト
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   {% bootstrap_javascript %}
+  <script>
+    // 隠しログアウト。生徒が普通に使う操作では開かないようにしている
+    //  - ロゴ「yomyom」を5秒間押し続ける（マウス・タッチどちらでも）
+    //  - Ctrl + Shift + Alt + L（バーコードリーダーはこの組み合わせを送らない）
+    (() => {
+      const HOLD_MS = 5000;
+      const logo = document.getElementById("app-logo");
+      const modalEl = document.getElementById("lenderLogoutModal");
+      if (!logo || !modalEl) return;
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+      let holdTimer = null;
+      let opened = false;  // 長押しで開いたときは、指を離したときのリンク移動を止める
+
+      const startHold = () => {
+        opened = false;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => { opened = true; modal.show(); }, HOLD_MS);
+      };
+      const cancelHold = () => clearTimeout(holdTimer);
+
+      logo.addEventListener("pointerdown", startHold);
+      ["pointerup", "pointerleave", "pointercancel"].forEach(ev => logo.addEventListener(ev, cancelHold));
+      logo.addEventListener("contextmenu", e => e.preventDefault());  // スマホ・タブレットの長押しメニューを出さない
+      logo.addEventListener("click", e => { if (opened) { e.preventDefault(); opened = false; } });
+
+      document.addEventListener("keydown", e => {
+        if (e.ctrlKey && e.shiftKey && e.altKey && e.code === "KeyL") {
+          e.preventDefault();
+          modal.show();
+        }
+      });
+
+      // パスワードを確かめてからログアウトする（間違っていたらダイアログの中にエラーを出す）
+      const form = document.getElementById("lenderLogoutForm");
+      const pw = document.getElementById("lenderLogoutPassword");
+      const err = document.getElementById("lenderLogoutError");
+      const submit = document.getElementById("lenderLogoutSubmit");
+      const resetForm = () => { pw.value = ""; pw.classList.remove("is-invalid"); err.textContent = ""; };
+
+      modalEl.addEventListener("shown.bs.modal", () => pw.focus());
+      modalEl.addEventListener("hidden.bs.modal", resetForm);  // 閉じたら入力を消す
+
+      form.addEventListener("submit", async e => {
+        e.preventDefault();
+        submit.disabled = true;
+        try {
+          const res = await fetch(form.action, { method: "POST", body: new FormData(form) });
+          const data = await res.json();
+          if (data.ok) {
+            location.href = data.redirect;
+            return;
+          }
+          err.textContent = data.error;
+        } catch (_) {
+          err.textContent = "通信に失敗しました。もう一度お試しください。";
+        }
+        pw.classList.add("is-invalid");
+        pw.value = "";
+        pw.focus();
+        submit.disabled = false;
+      });
+    })();
+  </script>
   {% block extra_js %}{% endblock %}
 </body>
 </html>

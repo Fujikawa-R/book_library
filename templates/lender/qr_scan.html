@@ -89,7 +89,7 @@
 
     // QR表示中は、フォーカスが外れてもリーダー入力を受けるため入力欄に戻す
     qrInput.addEventListener("blur", () => {
-        if (!panelQr.hidden) {
+        if (!panelQr.hidden && !document.querySelector(".modal.show")) {  // ダイアログ表示中は戻さない
             setTimeout(() => qrInput.focus(), 0);
         }
     });
