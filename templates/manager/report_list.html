@@ -95,7 +95,7 @@
 
         <ul class="list-group list-group-flush report-list">
             {% for report in page_obj %}
-                <li class="list-group-item d-flex align-items-center gap-3 py-3 {% if not report.is_seen %}is-unseen{% endif %}">
+                <li class="list-group-item d-flex align-items-center gap-3 py-3 position-relative {% if not report.is_seen %}is-unseen{% endif %}">
                     <div class="min-w-0 flex-grow-1">
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                             {% if not report.is_seen %}
@@ -108,7 +108,7 @@
                         </div>
 
                         <a href="{% url 'manager:report_detail' report_id=report.id %}"
-                           class="report-title fs-5 text-break">「{{ report.review.book.title }}」の口コミ</a>
+                           class="report-title fs-5 text-break stretched-link">「{{ report.review.book.title }}」の口コミ</a>
 
                         <div class="small text-body-secondary report-comment">
                             {{ report.review.comment|default:"（コメントなし）" }}
