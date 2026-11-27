@@ -1,4 +1,4 @@
-{% load static django_bootstrap5 %}
+{% load static django_bootstrap5 lender_tags %}
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -160,8 +160,8 @@
       resetTimer();
     })();
   </script>
-  {# 管理者用：隠しログアウト。ロゴを5秒長押し、または Ctrl+Shift+Alt+L で確認ダイアログを開く #}
-  <div class="modal fade" id="lenderLogoutModal" tabindex="-1" aria-labelledby="lenderLogoutModalLabel" aria-hidden="true">
+  {# 管理者用：隠しログアウト。ロゴを5秒長押し、またはショートカットキー（manager のシステム設定で変更できる。初期値 Ctrl+Shift+Alt+L）で確認ダイアログを開く #}
+  <div class="modal fade" id="lenderLogoutModal" tabindex="-1" data-shortcut="{% lender_logout_shortcut %}" aria-labelledby="lenderLogoutModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <form method="post" action="{% url 'lender:logout' %}" class="modal-content text-start" id="lenderLogoutForm">
         {% csrf_token %}
@@ -196,7 +196,7 @@
   <script>
     // 隠しログアウト。生徒が普通に使う操作では開かないようにしている
     //  - ロゴ「yomyom」を5秒間押し続ける（マウス・タッチどちらでも）
-    //  - Ctrl + Shift + Alt + L（バーコードリーダーはこの組み合わせを送らない）
+    //  - ショートカットキー（システム設定で決めた組み合わせ。初期値 Ctrl+Shift+Alt+L）
     (() => {
       const HOLD_MS = 5000;
       const logo = document.getElementById("app-logo");
@@ -219,12 +219,35 @@
       logo.addEventListener("contextmenu", e => e.preventDefault());  // スマホ・タブレットの長押しメニューを出さない
       logo.addEventListener("click", e => { if (opened) { e.preventDefault(); opened = false; } });
 
+      // 「Ctrl+Shift+Alt+L」「M+O+Y」の形を読み取る。押されたキーは e.code（キーの位置）で比べる
+      const MODS = ["Ctrl", "Shift", "Alt"];
+      const parts = (modalEl.dataset.shortcut || "Ctrl+Shift+Alt+L").split("+");
+      const want = { ctrl: parts.includes("Ctrl"), shift: parts.includes("Shift"), alt: parts.includes("Alt") };
+      const toCode = k => /^[0-9]$/.test(k) ? "Digit" + k : /^F\d+$/.test(k) ? k : "Key" + k;
+      const wantCodes = parts.filter(p => !MODS.includes(p)).map(toCode);
+      // 英字だけの組み合わせ（例: M+O+Y）は、文字を打っている欄の中では反応させない（パスワード入力などで偶然そろわないように）
+      const lettersOnly = wantCodes.length > 1;
+
+      const held = new Set();  // 今押されているキー（e.code）
+      const isTyping = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+
       document.addEventListener("keydown", e => {
-        if (e.ctrlKey && e.shiftKey && e.altKey && e.code === "KeyL") {
-          e.preventDefault();
-          modal.show();
-        }
+        held.add(e.code);
+        if (e.repeat || e.metaKey) return;
+        if (e.ctrlKey !== want.ctrl || e.shiftKey !== want.shift || e.altKey !== want.alt) return;
+        if (!wantCodes.includes(e.code)) return;
+        if (!wantCodes.every(c => held.has(c))) return;
+        // 指定のキー以外（修飾キーを除く）が押されていたら開かない
+        const extra = [...held].some(c => !wantCodes.includes(c) && !/^(Control|Shift|Alt)/.test(c));
+        if (extra) return;
+        if (lettersOnly && isTyping(document.activeElement)) return;
+        e.preventDefault();
+        held.clear();
+        modal.show();
       });
+      document.addEventListener("keyup", e => held.delete(e.code));
+      // 別のウィンドウに移ったときなどに、押しっぱなし扱いで残らないようにする
+      window.addEventListener("blur", () => held.clear());
 
       // パスワードを確かめてからログアウトする（間違っていたらダイアログの中にエラーを出す）
       const form = document.getElementById("lenderLogoutForm");
