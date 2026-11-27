@@ -109,10 +109,10 @@
 </head>
 <body>
   <header class="app-header">
-    <a href="" class="app-header__title" id="app-logo">
+    <p href="" class="app-header__title mt-3" id="app-logo">
       <i class="bi bi-book-half"></i>
         yomyom
-    </a>
+    </p>
     {% with page=request.resolver_match.url_name %}
       {% if page == "isbn_scan" or page == "qr_scan" or page == "auth_submit" %}
         <ol class="app-steps" aria-label="操作の進行状況">
