@@ -5,7 +5,7 @@
 {% block title %}図書詳細{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=9">
 {% endblock %}
 
 {% block content %}
@@ -39,19 +39,6 @@
                         </span>
                     </div>
 
-                    <div class="book-data-item">
-                        <span class="data-label">タグ</span>
-                        <span class="data-value">
-                            {% if book_tags %}
-                                <ul class="review-tags">
-                                    {% for tag in book_tags %}<li>#{{ tag.name }}</li>{% endfor %}
-                                </ul>
-                            {% else %}
-                                タグなし
-                            {% endif %}
-                        </span>
-                    </div>
-
                 </div>
 
                 <!-- 書籍画像 -->
@@ -63,6 +50,20 @@
                     <small style="display:none;">NO IMAGE</small>
                 </div>
 
+            </div>
+
+            <!-- タグ（多いときは2行まで表示して「全て表示」） -->
+            <div class="book-tags">
+                <span class="data-label">タグ</span>
+                {% if book_tags %}
+                    <ul class="review-tags book-tags-list is-clamped" id="book-tags-list">
+                        {% for tag in book_tags %}<li>#{{ tag.name }}</li>{% endfor %}
+                    </ul>
+                    <button type="button" class="description-more" id="book-tags-more"
+                            data-label="全て表示（{{ book_tags|length }}件）" hidden>全て表示（{{ book_tags|length }}件）</button>
+                {% else %}
+                    <p class="book-tags-empty">タグなし</p>
+                {% endif %}
             </div>
 
             <!-- 概要（登録されているときだけ。長いときは4行まで表示して「全て表示」） -->
@@ -253,17 +254,20 @@
 </main>
 
 <script>
-    // 概要が4行より長いときだけ「全て表示」を出す
-    (function () {
-        const text = document.getElementById("description-text");
-        const more = document.getElementById("description-more");
-        if (!text || !more) return;
-        if (text.scrollHeight > text.clientHeight + 1) more.hidden = false;
+    // 概要（4行）・タグ（2行）に収まらないときだけ「全て表示」を出す
+    function setupMore(boxId, buttonId) {
+        const box = document.getElementById(boxId);
+        const more = document.getElementById(buttonId);
+        if (!box || !more) return;
+        const label = more.dataset.label || "全て表示";
+        if (box.scrollHeight > box.clientHeight + 1) more.hidden = false;
         more.addEventListener("click", function () {
-            const clamped = text.classList.toggle("is-clamped");
-            more.textContent = clamped ? "全て表示" : "閉じる";
+            const clamped = box.classList.toggle("is-clamped");
+            more.textContent = clamped ? label : "閉じる";
         });
-    })();
+    }
+    setupMore("book-tags-list", "book-tags-more");
+    setupMore("description-text", "description-more");
 
     // 「編集」で表示とフォームを切り替える
     (function () {

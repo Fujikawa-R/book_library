@@ -45,7 +45,7 @@
 .book-main {
     display: flex;
     gap: 14px;
-    align-items: stretch;
+    align-items: center;  /* 表紙は縦に伸ばさず、左の文字の高さの真ん中に置く */
 }
 
 .book-data {
@@ -66,6 +66,35 @@
     font-size: 11px;
     color: #64748b;
     font-weight: 600;
+}
+
+/* タグ（表紙の下・概要の上） */
+.book-tags {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.book-tags-list {
+    margin-top: 6px;
+}
+
+/* 2行分まで表示する（チップ1行 約23px ＋ 行の間 6px） */
+.book-tags-list.is-clamped {
+    max-height: 52px;
+    overflow: hidden;
+}
+
+/* とても長いタグでも横にはみ出さないように折り返す */
+.book-tags-list li {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.book-tags-empty {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: #94a3b8;
 }
 
 /* 概要 */
@@ -115,7 +144,7 @@
 /* 書籍画像 */
 .book-image {
     width: 115px;
-    min-height: 150px;
+    aspect-ratio: 5 / 7;  /* 本の表紙の形で固定する（タグや題名が長くても大きさが変わらない） */
     flex-shrink: 0;
     background-color: #dbeafe;
     border-radius: 12px;
@@ -602,7 +631,6 @@
 
     .book-image {
         width: 95px;
-        min-height: 130px;
     }
 
     .data-value {
