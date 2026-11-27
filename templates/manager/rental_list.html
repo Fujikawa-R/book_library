@@ -119,7 +119,7 @@
 
         <ul class="list-group list-group-flush loan-list">
             {% for loan in page_obj %}
-                <li class="list-group-item d-flex align-items-center gap-3 py-3">
+                <li class="list-group-item d-flex align-items-center gap-3 py-3 position-relative">
                     <span class="status-icon">
                         {% if loan.status == "overdue" %}
                             <i class="bi bi-exclamation-circle-fill text-danger fs-5" title="期限切れ"></i>
@@ -132,7 +132,7 @@
 
                     <div class="min-w-0 flex-grow-1">
                         <a href="{% url 'manager:rental_detail' rental_id=loan.id %}"
-                           class="loan-title fs-5 text-break">「{{ loan.book.title }}」</a>
+                           class="loan-title fs-5 text-break stretched-link">「{{ loan.book.title }}」</a>
                         <div class="small text-body-secondary">
                             学籍番号 {{ loan.student.student_no }}
                         </div>
