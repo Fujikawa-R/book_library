@@ -435,6 +435,67 @@ class SiteSettingViewTests(TestCase):
         self.assertEqual(SiteSetting.load().book_tag_review_threshold, 1)
 
 
+class LenderLogoutShortcutTests(TestCase):
+    """システム設定の「貸借PCのログアウトのショートカットキー」。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.url = reverse("manager:site_setting")
+
+    def _post(self, value, **extra):
+        return self.client.post(self.url, {"section": "lender_shortcut", "lender_logout_shortcut": value, **extra})
+
+    def test_default(self):
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Ctrl+Shift+Alt+L")
+
+    def test_save_is_normalized(self):
+        res = self._post("alt + ctrl + k")
+        self.assertRedirects(res, self.url, fetch_redirect_response=False)
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Ctrl+Alt+K")
+        self._post("Shift+Alt+7")
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Shift+Alt+7")
+        self._post("Ctrl+L")  # 修飾キー1つでもよい
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Ctrl+L")
+        self._post("f9")  # F1〜F12 は単独でもよい
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "F9")
+        self._post("y+o+m")  # 英字だけなら3つ以上。同時押しなのでアルファベット順で保存
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "M+O+Y")
+        self._post("Z+A+Q+B")
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "A+B+Q+Z")
+
+    def test_invalid_not_saved(self):
+        for bad in ("", "L", "5", "Ctrl+Shift+Enter", "Ctrl+Win+L", "Ctrl+Ctrl+L", "Ctrl+Shift+N", "Ctrl+W",
+                    "Alt+F4", "F13",
+                    "A+B", "A+B+1", "1+2+3", "A+A+B", "A+B+C+D+E", "Ctrl+A+B", "Ctrl+Shift", "F1+F2"):
+            self._post(bad)
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Ctrl+Shift+Alt+L")
+
+    def test_reset_to_default(self):
+        self._post("Ctrl+Alt+K")
+        self._post("", reset="1")
+        self.assertEqual(SiteSetting.load().lender_logout_shortcut, "Ctrl+Shift+Alt+L")
+
+    def test_saving_threshold_keeps_shortcut(self):
+        self._post("Ctrl+Alt+K")
+        self.client.post(self.url, {"book_tag_review_threshold": "3"})
+        setting = SiteSetting.load()
+        self.assertEqual((setting.book_tag_review_threshold, setting.lender_logout_shortcut), (3, "Ctrl+Alt+K"))
+
+    def test_lender_page_uses_letter_chord(self):
+        self._post("Y+O+M")
+        lender = User.objects.create_user("lender@example.com", "pass", role=User.Role.LENDER)
+        self.client.force_login(lender)
+        self.assertContains(self.client.get(reverse("lender:standby")), 'data-shortcut="M+O+Y"')
+
+    def test_lender_page_uses_setting(self):
+        self._post("Ctrl+Alt+K")
+        lender = User.objects.create_user("lender@example.com", "pass", role=User.Role.LENDER)
+        self.client.force_login(lender)
+        res = self.client.get(reverse("lender:standby"))
+        self.assertContains(res, 'data-shortcut="Ctrl+Alt+K"')
+
+
 @override_settings(SLACK_BOT_TOKEN="xoxb-test", SITE_URL="")
 @mock.patch("library.notices.slack.send_dm")
 class ReviewRequestTests(TestCase):

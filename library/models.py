@@ -7,6 +7,8 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils import timezone
 
+from .shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, validate_shortcut
+
 
 def add_months(base, months):
     """base の months か月後の日付を返す。月末は存在する日に丸める（例: 11/30 + 3か月 = 2/28）。"""
@@ -28,6 +30,13 @@ class SiteSetting(models.Model):
         default=1,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
         help_text="同じタグがこの件数以上の有効な口コミに付いたら、本のタグとして自動で付けます。",
+    )
+    lender_logout_shortcut = models.CharField(
+        "貸借PCのログアウトのショートカットキー",
+        max_length=30,
+        default=DEFAULT_LENDER_LOGOUT_SHORTCUT,
+        validators=[validate_shortcut],
+        help_text="貸借PCでこのキーを押すと、ログアウトのダイアログが開きます（ロゴの5秒長押しでも開けます）。",
     )
 
     class Meta:

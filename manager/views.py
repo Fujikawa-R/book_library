@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.shortcuts import redirect, render
@@ -25,6 +26,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library import slack
+from library.shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, normalize_shortcut
 from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
@@ -1230,10 +1232,26 @@ def report_delete_review(request, report_id):
 
 @admin_required
 def site_setting(request):
-    """システム設定（本のタグにする口コミ件数など）。"""
+    """システム設定（本のタグにする口コミ件数、貸借PCのログアウトのショートカットキー）。
+    設定ごとに別のフォームにしていて、送られてきた section の設定だけを保存する。"""
     setting = SiteSetting.load()
     field = SiteSetting._meta.get_field("book_tag_review_threshold")
     min_value, max_value = 1, 100
+
+    if request.method == "POST" and request.POST.get("section") == "lender_shortcut":
+        if "reset" in request.POST:
+            raw = DEFAULT_LENDER_LOGOUT_SHORTCUT
+        else:
+            raw = request.POST.get("lender_logout_shortcut", "")
+        try:
+            value = normalize_shortcut(raw)
+        except ValidationError as e:
+            messages.error(request, e.messages[0])
+        else:
+            setting.lender_logout_shortcut = value
+            setting.save()
+            messages.success(request, f"貸借PCのログアウトのショートカットキーを {value} にしました。")
+        return redirect("manager:site_setting")
 
     if request.method == "POST":
         raw = request.POST.get("book_tag_review_threshold", "").strip()
@@ -1254,6 +1272,8 @@ def site_setting(request):
         "help_text": field.help_text,
         "min_value": min_value,
         "max_value": max_value,
+        "default_shortcut": DEFAULT_LENDER_LOGOUT_SHORTCUT,
+        "shortcut_help_text": SiteSetting._meta.get_field("lender_logout_shortcut").help_text,
     })
 
 @admin_required
