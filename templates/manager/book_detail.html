@@ -16,6 +16,8 @@
     column-gap: .75rem;
   }
   .tag-grid-head { font-size: .9rem; }
+  /* 編集モード中はタグ名も押せることが分かるようにする */
+  .tag-panel.editing .tag-name-label { cursor: pointer; user-select: none; }
   /* 編集モード以外は「新しいタグ名」カラムを隠す */
   .tag-panel:not(.editing) .tag-new { display: none; }
   .tag-panel:not(.editing) .tag-grid {
@@ -126,9 +128,10 @@
           <div>
             <input class="form-check-input tag-check needs-edit" type="checkbox"
                    name="selected_tags" value="{{ tag.pk }}" disabled
-                   aria-label="{{ tag.name }}を選択">
+                   id="tag-check-{{ tag.pk }}">
           </div>
-          <div class="text-break">{{ tag.name }}</div>
+          {# タグ名を押してもチェックできるように label にする #}
+          <label class="tag-name-label text-break" for="tag-check-{{ tag.pk }}">{{ tag.name }}</label>
           <div class="tag-new">
             <input type="text" class="form-control form-control-sm tag-name-field"
                    name="new_name_{{ tag.pk }}" value="{{ tag.name }}" readonly
