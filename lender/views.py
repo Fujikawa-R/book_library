@@ -1,3 +1,8 @@
+import logging
+import threading
+
+from django.conf import settings
+from django.db import connections
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -11,6 +16,7 @@ from django.core.cache import cache
 from accounts.models import Student, TransactionQR 
 from library.models import AdminNotice, Book, NoticeClass, Rental
 from django.urls import reverse
+from library import notices
 from .decorators import lender_required
 
 import json
@@ -26,6 +32,8 @@ SCAN_TITLES = {
 MAX_LOANS = 2
 MAX_FAILS = 5
 LOCK_SECONDS = 5 * 60
+
+logger = logging.getLogger(__name__)
 
 LOGOUT_MAX_FAILS = 5          # 隠しログアウトのパスワード間違いは5回まで
 LOGOUT_LOCK_SECONDS = 5 * 60  # 超えたら5分間ログアウトできない
@@ -245,6 +253,24 @@ def _register_returns(student, isbns):
             AdminNotice.objects.get_or_create(
                 notice_class=notice_class, student=student, rental=rental
             )
+    return rental_ids
+
+
+def _send_review_requests_later(request, rental_ids):
+    """返却した本の「評価のお願い」を Slack で送る。
+    Slack の返事を待つと貸借PCの画面が止まるので、別スレッドで送って、画面はすぐ完了画面へ進める。"""
+    # リンクは生徒のスマホから開くので、SITE_URL があればそれを使う
+    base_url = settings.SITE_URL or request.build_absolute_uri("/").rstrip("/")
+
+    def run():
+        try:
+            notices.send_review_requests(rental_ids, base_url)
+        except Exception:
+            logger.exception("評価のお願いの送信に失敗しました")
+        finally:
+            connections.close_all()  # このスレッドで開いたDB接続を閉じる
+
+    threading.Thread(target=run, daemon=True).start()
 
 @require_POST
 @lender_required
@@ -279,9 +305,13 @@ def auth_submit(request, mode):
             if mode == "loan":
                 _register_loans(student, isbns)
             else:
-                _register_returns(student, isbns)
+                returned_ids = _register_returns(student, isbns)
     except ValueError as e:
         return fail(str(e))
+
+    # 返却が確定したら（DBに保存した後で）、評価を書いてもらうよう Slack で知らせる
+    if mode == "return":
+        _send_review_requests_later(request, returned_ids)
 
     del request.session[f"selected_books_{mode}"]
     return redirect(f"{reverse('lender:finish')}?mode={mode}")

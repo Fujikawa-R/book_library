@@ -1,7 +1,8 @@
 from django.test import TestCase
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 
-from accounts.models import Department, User
+from accounts.models import Department, Student, User
 from library.models import NoticeClass, NoticeDate
 
 
@@ -184,3 +185,84 @@ class DepartmentReactivateTests(TestCase):
         self.assertEqual(self.reactivate(self.inactive).status_code, 403)
         self.inactive.refresh_from_db()
         self.assertFalse(self.inactive.is_active)
+
+
+class UserEditTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.year = timezone.localdate().year
+        self.dept = Department.objects.create(name="学科A", course_years=3)
+        self.other = Department.objects.create(name="学科B", course_years=4)
+        self.closed = Department.objects.create(name="旧学科", course_years=3, is_active=False)
+        self.student = self.make_student("4250001", "生徒一")
+        self.make_student("4250002", "生徒二")
+        self.url = reverse("manager:user_edit", args=[self.student.user_id])
+        self.detail = reverse("manager:user_detail", args=[self.student.user_id])
+
+    def make_student(self, no, name):
+        user = User.objects.create_user(email=f"{no}@morijyobi.ac.jp", password="x")
+        return Student.objects.create(
+            user=user, student_no=no, student_name=name, department=self.dept, enrollment_year=self.year,
+        )
+
+    def post(self, **kwargs):
+        return self.client.post(self.url, {
+            "student_no": "4250001", "student_name": "生徒一",
+            "department": self.dept.pk, "enrollment_year": self.year, **kwargs,
+        })
+
+    def assert_rejected(self, res, field, text=""):
+        self.assertIn(field, res.context["form"].errors)
+        self.assertContains(res, text)
+        self.assertContains(res, 'getElementById("editModal")')  # モーダルを開き直す
+        after = Student.objects.get(pk=self.student.pk)
+        for f in ("student_no", "student_name", "department_id", "enrollment_year"):
+            self.assertEqual(getattr(after, f), getattr(self.student, f))
+
+    def test_detail_shows_form_closed(self):
+        res = self.client.get(self.detail)
+        self.assertContains(res, 'value="4250001"')
+        self.assertNotContains(res, 'getElementById("editModal")')
+
+    def test_edit_all_fields(self):
+        res = self.post(student_no=" 4250009 ", student_name="新しい名前",
+                        department=self.other.pk, enrollment_year=self.year - 1)
+        self.assertRedirects(res, self.detail)
+        s = Student.objects.get(pk=self.student.pk)
+        self.assertEqual(
+            (s.student_no, s.student_name, s.department, s.enrollment_year),
+            ("4250009", "新しい名前", self.other, self.year - 1),
+        )
+
+    def test_no_change(self):
+        self.assertRedirects(self.post(), self.detail)
+
+    def test_duplicate_student_no(self):
+        self.assert_rejected(self.post(student_no="4250002"), "student_no", "この学籍番号はすでに登録されています。")
+
+    def test_blank_name_keeps_header(self):
+        res = self.post(student_name=" ", student_no="999")
+        self.assert_rejected(res, "student_name", "is-invalid")
+        self.assertEqual(res.context["student"].student_no, "4250001")
+
+    def test_year_out_of_range(self):
+        for year in (1999, self.year + 1):
+            self.assert_rejected(self.post(enrollment_year=year), "enrollment_year", "入学年は2000")
+
+    def test_past_graduation(self):
+        self.assert_rejected(self.post(enrollment_year=self.year - 6), "enrollment_year", "が過ぎてしまいます。")
+
+    def test_past_graduation_allowed_for_inactive_user(self):
+        User.objects.filter(pk=self.student.user_id).update(is_active=False)
+        self.assertRedirects(self.post(enrollment_year=self.year - 6), self.detail)
+
+    def test_inactive_department_only_if_current(self):
+        self.assert_rejected(self.post(department=self.closed.pk), "department")
+        Student.objects.filter(pk=self.student.pk).update(department=self.closed)
+        self.assertRedirects(self.post(department=self.closed.pk, student_name="改名"), self.detail)
+
+    def test_permission_and_method(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.force_login(self.student.user)
+        self.assertEqual(self.post().status_code, 403)

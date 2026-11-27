@@ -28,7 +28,7 @@ from library import slack
 from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
-from .forms import NoticeClassForm, NoticeDateFormSet
+from .forms import NoticeClassForm, NoticeDateFormSet, StudentForm
 
 from accounts.forms import AdminSignUpForm, LenderSignUpForm
 # このファイルのビューはすべて管理者専用（@admin_required）
@@ -386,16 +386,44 @@ def user_list(request):
     return render(request, "manager/user_list.html", context)
 
 
-@admin_required
-def user_detail(request, user_id):
-    student = get_object_or_404(
+def _get_student(user_id):
+    return get_object_or_404(
         Student.objects.select_related("department", "user"), user_id=user_id
     )
+
+
+def _render_user_detail(request, student, form):
     rentals = student.rentals.select_related("book").order_by("-checkout_date", "-id")
     return render(request, "manager/user_detail.html", {
         "student": student,
         "rentals": rentals,
+        "form": form,
     })
+
+
+@admin_required
+def user_detail(request, user_id):
+    student = _get_student(user_id)
+    return _render_user_detail(request, student, StudentForm(instance=student))
+
+
+@admin_required
+@require_POST
+def user_edit(request, user_id):
+    """生徒情報の編集。入力エラーのときは編集モーダルを開いた状態で詳細画面を出し直す。"""
+    # 検証で書き換わった値が画面に出ないよう、フォームには表示用とは別のインスタンスを渡す
+    form = StudentForm(request.POST, instance=_get_student(user_id))
+    if not form.is_valid():
+        return _render_user_detail(request, _get_student(user_id), form)
+
+    if form.has_changed():
+        student = form.save(commit=False)
+        # 変わった項目だけ保存する（同時に行われた留年の操作などを上書きしない）
+        student.save(update_fields=form.changed_data)
+        messages.success(request, f"{student.student_name} さんの情報を更新しました。")
+    else:
+        messages.info(request, "変更はありません。")
+    return redirect("manager:user_detail", user_id=user_id)
 
 
 

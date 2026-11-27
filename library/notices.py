@@ -6,18 +6,20 @@
     3. 定期通知     : NoticeClass.target（送り先）が入っている種別を、NoticeDate の日に送る。
                       管理画面で種別と通知日を追加すれば、コードを変えずに増やせる。
                       「卒業前の返却」（送り先=今年度卒業する生徒、2/1〜3/31 毎日）もこの仕組みで送る。
+    4. 評価のお願い : 貸借PCで返却した直後に、send_review_requests() で1冊ごとに送る（毎日の実行では送らない）
 
-送信に失敗した通知は is_success=False で記録し、次回の実行で再送する。
+送信に失敗した通知は is_success=False で記録し、次回の実行で再送する（評価のお願いは再送しない）。
 """
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
+from django.urls import reverse
 from django.utils import timezone
 
 from library import slack
-from library.models import Notice, NoticeClass, Rental
+from library.models import Notice, NoticeClass, Rental, Review
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,7 @@ OVERDUE_INTERVAL_DAYS = 7  # 期限超過後、何日ごとに通知するか
 DUE_SOON = NoticeClass.Code.DUE_SOON
 OVERDUE = NoticeClass.Code.OVERDUE
 GRADUATION = NoticeClass.Code.GRADUATION
+REVIEW_REQUEST = NoticeClass.Code.REVIEW_REQUEST
 
 
 @dataclass
@@ -218,3 +221,44 @@ def send_notices(today=None, dry_run=False):
             _send(student, notice_class, rentals, text, result, dry_run, sent_at)
 
     return result
+
+
+def send_review_requests(rental_ids, base_url):
+    """返却した本ごとに「評価のお願い」を Slack の DM で送り、Notice に記録する。送った通数を返す。
+
+    base_url は生徒のスマホから開けるサイトの先頭（例: https://yomyom.example.com）。
+    次の場合は送らない:
+        - Slack の Bot Token が未設定
+        - 生徒の Slack ID が未登録
+        - その本の評価をもう書いている（消した評価は書いていない扱い）
+        - 同じ貸出にもう送っている
+    """
+    if not slack.is_configured():
+        return 0
+    notice_class = NoticeClass.objects.filter(code=REVIEW_REQUEST).first()
+    if notice_class is None:
+        logger.warning("通知種別 code=%r がありません。migrate を実行してください。", REVIEW_REQUEST)
+        return 0
+
+    rentals = (
+        Rental.objects.filter(pk__in=rental_ids, return_date__isnull=False)
+        .exclude(notices__notice_class=notice_class)
+        .select_related("student", "book")
+    )
+    sent = 0
+    for rental in rentals:
+        student = rental.student
+        if not student.slack_id:
+            continue
+        if Review.objects.filter(student=student, book=rental.book, is_active=True).exists():
+            continue
+        url = base_url.rstrip("/") + reverse("phone:book_detail", kwargs={"isbn": rental.book.isbn})
+        text = _render(notice_class, name=student.student_name, title=rental.book.title, url=url)
+        try:
+            slack.send_dm(student.slack_id, text)
+            success = True
+            sent += 1
+        except slack.SlackError:
+            success = False
+        Notice.objects.create(student=student, notice_class=notice_class, rental=rental, is_success=success)
+    return sent

@@ -194,7 +194,7 @@ class NoticeClassCodeTests(TestCase):
     def test_seeded_after_migrate(self):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
-        self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual"})
+        self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
 
     @override_settings(SLACK_BOT_TOKEN="xoxb-test")
@@ -217,7 +217,7 @@ class EnsureNoticeClassesTests(TestCase):
     def test_recreates_missing_without_overwriting(self):
         from django.apps import apps
         from library.models import NoticeClass, NoticeDate
-        from library.seeds import ensure_notice_classes
+        from library.seeds import NOTICE_CLASSES, ensure_notice_classes
 
         NoticeClass.objects.filter(code="due_soon").update(text="編集した通知文")
         NoticeClass.objects.filter(code__in=["overdue", "graduation"]).delete()  # flush 後などを想定
@@ -227,7 +227,7 @@ class EnsureNoticeClassesTests(TestCase):
         self.assertEqual(NoticeDate.objects.filter(notice_class__code="graduation").count(), 1)
         # もう一度呼んでも増えない
         self.assertEqual(ensure_notice_classes(apps), 0)
-        self.assertEqual(NoticeClass.objects.exclude(code=None).count(), 4)
+        self.assertEqual(NoticeClass.objects.exclude(code=None).count(), len(NOTICE_CLASSES))
 
     def test_adopts_row_with_same_name(self):
         from django.apps import apps
@@ -433,3 +433,86 @@ class SiteSettingViewTests(TestCase):
         for bad in ("0", "abc", "101"):
             self.client.post(self.url, {"book_tag_review_threshold": bad})
         self.assertEqual(SiteSetting.load().book_tag_review_threshold, 1)
+
+
+@override_settings(SLACK_BOT_TOKEN="xoxb-test", SITE_URL="")
+@mock.patch("library.notices.slack.send_dm")
+class ReviewRequestTests(TestCase):
+    """貸借PCで返却した直後の「評価のお願い」通知。"""
+
+    def setUp(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
+                                        role=User.Role.STUDENT)
+        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                              department=dept, enrollment_year=2025, slack_id="U1")
+        self.book = Book.objects.create(title="Django入門", isbn="9784000000001")
+        today = timezone.localdate()
+        self.rental = Rental.objects.create(student=self.student, book=self.book,
+                                            checkout_date=today - timedelta(days=7),
+                                            due_date=today + timedelta(days=30), return_date=today)
+
+    def _sent_notices(self):
+        return Notice.objects.filter(notice_class__code="review_request")
+
+    def test_sends_link_to_book(self, send_dm):
+        self.assertEqual(notices.send_review_requests([self.rental.id], "https://example.test/"), 1)
+        slack_id, text = send_dm.call_args.args
+        self.assertEqual(slack_id, "U1")
+        self.assertIn("『Django入門』", text)
+        self.assertIn("https://example.test/phone/books/9784000000001/", text)
+        self.assertTrue(self._sent_notices().get().is_success)
+
+    def test_not_sent_twice(self, send_dm):
+        notices.send_review_requests([self.rental.id], "https://example.test")
+        notices.send_review_requests([self.rental.id], "https://example.test")
+        self.assertEqual(send_dm.call_count, 1)
+
+    def test_skip_already_reviewed(self, send_dm):
+        from library.models import Review
+        Review.objects.create(student=self.student, book=self.book, point=4)
+        self.assertEqual(notices.send_review_requests([self.rental.id], "https://example.test"), 0)
+        send_dm.assert_not_called()
+
+    def test_skip_without_slack_id(self, send_dm):
+        Student.objects.filter(pk=self.student.pk).update(slack_id="")
+        notices.send_review_requests([self.rental.id], "https://example.test")
+        send_dm.assert_not_called()
+
+    @override_settings(SLACK_BOT_TOKEN="")
+    def test_skip_without_token(self, send_dm):
+        notices.send_review_requests([self.rental.id], "https://example.test")
+        send_dm.assert_not_called()
+        self.assertFalse(self._sent_notices().exists())
+
+    def test_failure_is_recorded(self, send_dm):
+        send_dm.side_effect = slack.SlackError("not_in_channel")
+        self.assertEqual(notices.send_review_requests([self.rental.id], "https://example.test"), 0)
+        self.assertFalse(self._sent_notices().get().is_success)
+
+    @override_settings(SITE_URL="https://yomyom.example.test", ALLOWED_HOSTS=["testserver"])
+    def test_lender_return_sends_request(self, send_dm):
+        """貸借PCで返却すると、評価のお願いが送られる（スレッドはその場で実行して確かめる）。"""
+        Rental.objects.filter(pk=self.rental.pk).update(return_date=None)
+        lender = User.objects.create_user(email="lender@morijyobi.ac.jp", password="pw-for-test",
+                                          role=User.Role.LENDER)
+        self.client.force_login(lender)
+        session = self.client.session
+        session["selected_books_return"] = [self.book.isbn]
+        session.save()
+
+        class RunNow:
+            def __init__(self, target, daemon=None):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        with mock.patch("lender.views.threading.Thread", RunNow),                 mock.patch("lender.views.connections.close_all"):
+            res = self.client.post("/lender/auth/submit/return/",
+                                   {"student_id": "4250001", "password": "pw-for-test"})
+        self.assertEqual(res.status_code, 302)
+        self.rental.refresh_from_db()
+        self.assertIsNotNone(self.rental.return_date)
+        _, text = send_dm.call_args.args
+        self.assertIn("https://yomyom.example.test/phone/books/9784000000001/", text)

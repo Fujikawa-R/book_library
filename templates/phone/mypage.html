@@ -84,12 +84,8 @@
                                     <small class="d-block">返却日</small>
                                     <span class="fw-bold">今日</span>
                                 {% else %}
-                                    <small class="d-block">返却日まで</small>
-                                    {% if rental.days_left >= 7 %}
-                                        <span class="fw-bold">{% widthratio rental.days_left 7 1 %}週間</span>
-                                    {% else %}
-                                        <span class="fw-bold">{{ rental.days_left }}日</span>
-                                    {% endif %}
+                                    <small class="d-block">返却期限まで</small>
+                                    <span class="fw-bold">{{ rental.days_left }}日</span>
                                 {% endif %}
                             </div>
                         </div>

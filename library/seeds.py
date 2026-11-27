@@ -5,7 +5,7 @@
 マイグレーションファイルを作り直したときや、flush の後に migrate したときも自動でそろう。
 """
 
-# 使える置き換え文字: {name} {title} {due_date} {days}
+# 使える置き換え文字: {name} {title} {due_date} {days}（評価のお願いは {name} {title} {url}）
 NOTICE_CLASSES = [
     {
         "code": "due_soon",
@@ -37,6 +37,15 @@ NOTICE_CLASSES = [
         "code": "manual",
         "name": "個別通知",
         "text": "{name}さん、図書室からのお知らせです。\n借りている『{title}』について、",
+    },
+    {
+        # 貸借PCで返却した直後に送る。{url} はその本の詳細ページ（評価を書ける画面）
+        "code": "review_request",
+        "name": "評価のお願い",
+        "text": (
+            "{name}さん、『{title}』の返却ありがとうございました。\n"
+            "よければ、この本の評価を書いてください。次に読む人の参考になります。\n{url}"
+        ),
     },
 ]
 
