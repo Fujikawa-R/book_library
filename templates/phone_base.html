@@ -13,7 +13,8 @@
     {% block content %}
     
     {% endblock content %}
-<footer class="phone-footer">
+<!-- スマホでは下部フッター、PC（768px以上）では上部ヘッダーナビとして表示する -->
+<nav class="phone-footer" aria-label="メインメニュー">
 
         <a href="{% url "phone:book_search" %}"
            class="footer-item {% if request.resolver_match.url_name == 'book_search' %}active{% endif %}">
@@ -44,6 +45,6 @@
             </svg>
             <span>設定</span>
         </a>
-    </footer>
+    </nav>
 </body>
 </html>

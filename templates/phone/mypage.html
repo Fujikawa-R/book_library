@@ -36,11 +36,32 @@
     .countdown {
         min-width: 4.8rem;
     }
+
+    .mypage.container {
+        max-width: 480px;
+    }
+
+    /* PCレイアウト（768px以上）：左に学籍番号・QR、右に貸出一覧の2列 */
+    @media (min-width: 768px) {
+        .mypage.container {
+            max-width: 1100px;
+            padding: 32px 24px 0;
+            display: grid;
+            grid-template-columns: 340px minmax(0, 1fr);
+            column-gap: 32px;
+            align-items: start;
+        }
+        .mypage > .student-card {
+            grid-row: 1 / span 2;
+            position: sticky;
+            top: 88px;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<main class="mypage container pt-4" style="max-width: 480px;">
+<main class="mypage container pt-4">
 
     <!-- 学籍番号・QRコード -->
     <section class="student-card card border-0 rounded-4 shadow text-bg-primary bg-gradient mb-5">

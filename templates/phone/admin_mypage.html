@@ -39,11 +39,23 @@
         color: #f59e0b;
         letter-spacing: 1px;
     }
+
+    .mypage.container {
+        max-width: 480px;
+    }
+
+    /* PCレイアウト（768px以上）：横幅を広げて、管理メニューを4列にする */
+    @media (min-width: 768px) {
+        .mypage.container {
+            max-width: 960px;
+            padding-top: 32px !important;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<main class="mypage container pt-4 pb-5 mb-5" style="max-width: 480px;">
+<main class="mypage container pt-4 pb-5 mb-5">
 
     <!-- アカウント -->
     <section class="card border-0 rounded-4 shadow text-bg-primary bg-gradient mb-5">
@@ -58,7 +70,7 @@
     <section class="mb-5">
         <h2 class="section-title h5 fw-bold mb-3">管理メニュー</h2>
 
-        <div class="row row-cols-2 g-3">
+        <div class="row row-cols-2 row-cols-md-4 g-3">
             <div class="col">
                 <a href="{% url 'manager:rental_list' %}" class="menu-tile card h-100 border-0 rounded-3 shadow-sm text-reset text-decoration-none">
                     <div class="card-body text-center py-4">
