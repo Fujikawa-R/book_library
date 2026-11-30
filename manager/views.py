@@ -1058,20 +1058,6 @@ def regular_notice_detail(request, class_id):
 
 @admin_required
 @require_POST
-def book_suspend_toggle(request, isbn):
-    # TODO: 貸出停止・解除
-    return redirect("manager:book_detail", isbn=isbn)
-
-
-@admin_required
-@require_POST
-def book_lost(request, isbn):
-    # TODO: 紛失処理（冊数を減らす）
-    return redirect("manager:book_detail", isbn=isbn)
-
-
-@admin_required
-@require_POST
 def user_deactivate(request, user_id):
     """手動の無効化。User.is_active を False にする（論理削除）。"""
     student = get_object_or_404(Student.objects.select_related("user"), user_id=user_id)
@@ -1189,13 +1175,6 @@ def user_cancel_extension(request, user_id):
         f"卒業日は {student.graduation_date:%Y/%m/%d} になります。",
     )
     return redirect("manager:user_detail", user_id=user_id)
-
-
-@admin_required
-@require_POST
-def department_deactivate(request, department_id):
-    # TODO: 学科の無効化（アクティブな生徒がいないときのみ）
-    return redirect("manager:department_list")
 
 
 @admin_required
