@@ -27,7 +27,7 @@ from django.views.decorators.http import require_http_methods
  
 from library import slack
 from library.shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, normalize_shortcut
-from library.models import AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
+from library.models import MAX_LOANS_UPPER, AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text
 from .decorators import admin_required
 from .forms import NoticeClassForm, NoticeDateFormSet, StudentForm
@@ -1230,13 +1230,28 @@ def report_delete_review(request, report_id):
     messages.success(request, "口コミを削除しました。")
     return redirect("manager:report_detail", report_id=report_id)
 
+MAX_LOANS_RANGE = (1, MAX_LOANS_UPPER)  # 同時に借りられる冊数として設定できる範囲
+
+
 @admin_required
 def site_setting(request):
-    """システム設定（本のタグにする口コミ件数、貸借PCのログアウトのショートカットキー）。
+    """システム設定（同時に借りられる冊数、本のタグにする口コミ件数、貸借PCのログアウトのショートカットキー）。
     設定ごとに別のフォームにしていて、送られてきた section の設定だけを保存する。"""
     setting = SiteSetting.load()
     field = SiteSetting._meta.get_field("book_tag_review_threshold")
     min_value, max_value = 1, 100
+    loans_min, loans_max = MAX_LOANS_RANGE
+
+    if request.method == "POST" and request.POST.get("section") == "loan":
+        raw = request.POST.get("max_loans", "").strip()
+        value = int(raw) if raw.isdigit() else None
+        if value is None or not loans_min <= value <= loans_max:
+            messages.error(request, f"同時に借りられる冊数は{loans_min}〜{loans_max}の整数で入力してください。")
+        else:
+            setting.max_loans = value
+            setting.save()
+            messages.success(request, f"同時に借りられる冊数を{value}冊にしました。")
+        return redirect("manager:site_setting")
 
     if request.method == "POST" and request.POST.get("section") == "lender_shortcut":
         if "reset" in request.POST:
@@ -1272,6 +1287,9 @@ def site_setting(request):
         "help_text": field.help_text,
         "min_value": min_value,
         "max_value": max_value,
+        "loans_min": loans_min,
+        "loans_max": loans_max,
+        "loans_help_text": SiteSetting._meta.get_field("max_loans").help_text,
         "default_shortcut": DEFAULT_LENDER_LOGOUT_SHORTCUT,
         "shortcut_help_text": SiteSetting._meta.get_field("lender_logout_shortcut").help_text,
     })

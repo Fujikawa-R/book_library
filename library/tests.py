@@ -435,6 +435,94 @@ class SiteSettingViewTests(TestCase):
         self.assertEqual(SiteSetting.load().book_tag_review_threshold, 1)
 
 
+def _isbn13(first12):
+    """先頭12桁にチェックデジットを付けて、正しい ISBN-13 にする。"""
+    total = sum(int(d) * (1 if i % 2 == 0 else 3) for i, d in enumerate(first12))
+    return first12 + str((10 - total % 10) % 10)
+
+
+@override_settings(SLACK_BOT_TOKEN="")
+class MaxLoansTests(TestCase):
+    """システム設定の「同時に借りられる冊数」と、貸借PCでの貸出。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.url = reverse("manager:site_setting")
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test", role=User.Role.STUDENT)
+        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                              department=dept, enrollment_year=2025)
+        self.books = [Book.objects.create(title=f"本{i}", isbn=_isbn13(f"97840000000{i}")) for i in range(4)]
+        self.lender = User.objects.create_user("lender@example.com", "pass", role=User.Role.LENDER)
+
+    def _save(self, value):
+        self.client.force_login(self.admin)
+        return self.client.post(self.url, {"section": "loan", "max_loans": value})
+
+    def _lend(self, books):
+        self.client.force_login(self.lender)
+        session = self.client.session
+        session["selected_books_loan"] = [b.isbn for b in books]
+        session.save()
+        return self.client.post("/lender/auth/submit/loan/", {"student_id": "4250001", "password": "pw-for-test"})
+
+    def test_default_is_two(self):
+        self.assertEqual(SiteSetting.load().max_loans, 2)
+
+    def test_save(self):
+        res = self._save("5")
+        self.assertRedirects(res, self.url, fetch_redirect_response=False)
+        self.assertEqual(SiteSetting.load().max_loans, 5)
+
+    def test_invalid_not_saved(self):
+        for bad in ("0", "11", "-1", "abc", "", "2.5"):
+            self._save(bad)
+        self.assertEqual(SiteSetting.load().max_loans, 2)
+
+    def test_saving_other_section_keeps_value(self):
+        self._save("4")
+        self.client.post(self.url, {"book_tag_review_threshold": "3"})
+        self.assertEqual(SiteSetting.load().max_loans, 4)
+
+    def test_lender_uses_setting(self):
+        self._save("3")
+        res = self._lend(self.books[:3])  # 3冊まで借りられる
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(Rental.objects.filter(student=self.student).count(), 3)
+        res = self._lend(self.books[3:])  # 4冊目は借りられない
+        self.assertContains(res, "同時に借りられるのは3冊までです", status_code=400)
+        self.assertEqual(Rental.objects.filter(student=self.student).count(), 3)
+
+    def _select(self, mode, books):
+        self.client.force_login(self.lender)
+        return self.client.post(f"/lender/selected/{mode}/", {"books": [{"isbn": b.isbn} for b in books]},
+                                content_type="application/json")
+
+    def test_scan_screen_uses_setting(self):
+        self._save("3")
+        self.client.force_login(self.lender)
+        self.assertContains(self.client.get("/lender/scan/isbn/loan/"), "const MAX_BOOKS = 3;")
+        self.assertContains(self.client.get("/lender/scan/isbn/return/"), "const MAX_BOOKS = 10;")
+
+    def test_select_books_uses_setting(self):
+        self._save("3")
+        self.assertEqual(self._select("loan", self.books[:3]).status_code, 200)
+        res = self._select("loan", self.books[:4])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("1～3冊", res.json()["error"])
+        # 返却は、上限を下げる前に多く借りていた生徒も返せるよう、設定より多く選べる
+        self._save("1")
+        self.assertEqual(self._select("return", self.books[:4]).status_code, 200)
+
+    def test_lowered_limit_blocks_new_loans(self):
+        self._save("3")
+        self._lend(self.books[:3])
+        self._save("1")  # 減らしても、借りている本はそのまま
+        self.assertEqual(Rental.objects.filter(student=self.student, return_date__isnull=True).count(), 3)
+        res = self._lend(self.books[3:])
+        self.assertContains(res, "同時に借りられるのは1冊までです", status_code=400)
+
+
 class LenderLogoutShortcutTests(TestCase):
     """システム設定の「貸借PCのログアウトのショートカットキー」。"""
 

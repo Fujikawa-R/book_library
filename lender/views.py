@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.core.cache import cache
 
 from accounts.models import Student, TransactionQR 
-from library.models import AdminNotice, Book, NoticeClass, Rental
+from library.models import MAX_LOANS_UPPER, AdminNotice, Book, NoticeClass, Rental, SiteSetting
 from django.urls import reverse
 from library import notices
 from .decorators import lender_required
@@ -29,7 +29,6 @@ SCAN_TITLES = {
     "return": "返却する本のISBNを読み込んでください",
 }
 
-MAX_LOANS = 2
 MAX_FAILS = 5
 LOCK_SECONDS = 5 * 60
 
@@ -67,11 +66,19 @@ def lender_logout(request):
 def standby(request):
     return render(request, "lender/await.html")
 
+def _max_books(mode):
+    """1回の操作で選べる本の数。
+    貸出はシステム設定の「同時に借りられる冊数」。返却は、上限を下げる前に多く借りていた生徒も
+    まとめて返せるよう、設定できる最大値まで選べるようにする。"""
+    return SiteSetting.load().max_loans if mode == "loan" else MAX_LOANS_UPPER
+
+
 @lender_required
 def isbn_scan(request, mode):
     return render(request, "lender/isbn_scan.html", {
         "mode": mode,
         "page_title": SCAN_TITLES[mode],
+        "max_books": _max_books(mode),
     })
 
 @lender_required
@@ -143,8 +150,9 @@ def save_selected_books(request, mode):
     except (ValueError, KeyError, TypeError):
         return JsonResponse({"error": "送信データが正しくありません"}, status=400)
 
-    if not 1 <= len(isbns) <= 2:
-        return JsonResponse({"error": "本は1～2種類選択してください"}, status=400)
+    max_books = _max_books(mode)
+    if not 1 <= len(isbns) <= max_books:
+        return JsonResponse({"error": f"本は1～{max_books}冊選択してください"}, status=400)
     if None in isbns or len(set(isbns)) != len(isbns):
         return JsonResponse({"error": "ISBNが正しくありません"}, status=400)
     if Book.objects.filter(isbn__in=isbns).count() != len(isbns):
@@ -222,8 +230,10 @@ def _register_loans(student, isbns):
             raise ValueError(f"「{book.title}」は貸出可能な冊数がありません")
 
     # 上のループで借用済みの本は除外済みなので、単純な合計で数えられる
-    if len(borrowed_ids) + len(books) > MAX_LOANS:
-        raise ValueError(f"同時に借りられるのは{MAX_LOANS}冊までです（現在{len(borrowed_ids)}冊借りています）")
+    # 冊数の上限は manager のシステム設定で変更できる
+    max_loans = SiteSetting.load().max_loans
+    if len(borrowed_ids) + len(books) > max_loans:
+        raise ValueError(f"同時に借りられるのは{max_loans}冊までです（現在{len(borrowed_ids)}冊借りています）")
 
     notice_class = NoticeClass.objects.filter(name="貸出").first()
     for book in books:

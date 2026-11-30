@@ -9,6 +9,31 @@
       <h1 class="page-title"><i class="bi bi-gear"></i>システム設定</h1>
     </div>
 
+    {# 貸出のルール #}
+    <form method="post" class="card shadow-sm mb-4">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="loan">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-journal-arrow-up me-1"></i>貸出</h2>
+
+        <label for="max_loans" class="form-label">同時に借りられる冊数</label>
+        <div class="input-group" style="max-width: 200px;">
+          <input type="number" class="form-control" id="max_loans" name="max_loans"
+                 value="{{ setting.max_loans }}" min="{{ loans_min }}" max="{{ loans_max }}" required>
+          <span class="input-group-text">冊まで</span>
+        </div>
+        <div class="form-text">
+          {{ loans_help_text }}（{{ loans_min }}〜{{ loans_max }}冊）<br>
+          減らしても、すでに借りている本はそのままです。その生徒は、借りている冊数が新しい冊数より少なくなるまで、新しく借りられません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
     <form method="post" class="card shadow-sm">
       {% csrf_token %}
       <div class="card-body">
