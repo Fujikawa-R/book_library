@@ -141,6 +141,15 @@
     pointer-events: none;
 }
 
+/* 「すべて表示」で広げたときはPCと同じく、タグ一覧の中だけをスクロールさせる
+   （スマホは高さの基準になる枠がないので、画面の半分までにする） */
+.tag-input:not(.is-collapsed) {
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
 .tag-chip {
     display: inline-flex;
 }
@@ -620,12 +629,11 @@
         min-height: 0;
     }
 
+    /* スクロールの設定はスマホと共通。PCは左のカードの残りの高さに合わせる */
     .search-side .tag-input:not(.is-collapsed) {
         flex: 1 1 auto;
+        max-height: none;
         min-height: 80px; /* 画面がとても低くても最低これだけは見せる */
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding-right: 4px;
     }
 
     .search-side .filter-btn {
