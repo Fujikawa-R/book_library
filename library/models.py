@@ -23,6 +23,9 @@ def add_months(base, months):
 # システム設定
 # ---------------------------------------------------------------------------
 
+MAX_LOANS_UPPER = 10  # 「同時に借りられる冊数」に設定できる最大値
+
+
 class SiteSetting(models.Model):
     """管理画面から変更できるシステム設定。1行だけ保存する（pk=1）。"""
     book_tag_review_threshold = models.PositiveSmallIntegerField(
@@ -30,6 +33,12 @@ class SiteSetting(models.Model):
         default=1,
         validators=[MinValueValidator(1), MaxValueValidator(100)],
         help_text="同じタグがこの件数以上の有効な口コミに付いたら、本のタグとして自動で付けます。",
+    )
+    max_loans = models.PositiveSmallIntegerField(
+        "同時に借りられる冊数",
+        default=2,
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_LOANS_UPPER)],
+        help_text="1人の生徒が同時に借りられる本の冊数です。貸借PCで貸出するときに確かめます。",
     )
     lender_logout_shortcut = models.CharField(
         "貸借PCのログアウトのショートカットキー",

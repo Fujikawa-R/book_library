@@ -34,6 +34,7 @@
 {% block extra_js %}
 <script>
 const MODE = "{{ mode }}";
+const MAX_BOOKS = {{ max_books }};  // 選べる本の数（貸出は manager のシステム設定の冊数）
 
 const CONFIRM_URL = "{% url 'lender:qr_scan' mode %}"; // 確定 → 本人確認
 
@@ -105,8 +106,10 @@ async function addBook(raw) {
       input.value = "";
       return;
     }
-    if (books.size >= 2) {
-      show("追加できる本は2種類までです");
+    if (books.size >= MAX_BOOKS) {
+      show(MODE === "loan"
+        ? `同時に借りられるのは${MAX_BOOKS}冊までです`
+        : `一度に返却できるのは${MAX_BOOKS}冊までです`);
       input.value = "";
       return;
     }
