@@ -1,14 +1,14 @@
+import json
 import logging
 import threading
 
 from django.conf import settings
-from django.db import connections
+from django.db import connections,transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from django.contrib.auth.backends import AllowAllUsersModelBackend
-from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 from django.core.cache import cache
@@ -18,8 +18,6 @@ from library.models import AdminNotice, Book, NoticeClass, Rental
 from django.urls import reverse
 from library import notices
 from .decorators import lender_required
-
-import json
 
 # 貸借PCの流れ: standby → isbn_scan → qr_scan(QR/手動) → finish
 # ※ await は Python の予約語なので、await.html の view 名は standby にしている
@@ -80,10 +78,7 @@ def qr_scan(request, mode):
 
 @lender_required
 def finish(request):
-    mode = request.GET.get("mode")
-    if mode not in ("loan", "return"):
-        mode = "loan"
-    return render(request, "lender/finish.html", {"mode": mode})
+    return render(request, "lender/finish.html", {"mode": request.GET.get("mode")})
 
 @require_POST
 @lender_required
@@ -124,10 +119,12 @@ def book_info(request, isbn):
         return JsonResponse({"error": "この本は蔵書に登録されていません"}, status=404)
 
     if request.GET.get("mode") == "loan":
-            lent = Rental.objects.filter(book=book, return_date__isnull=True).count()
-            if lent >= book.total_copies:
-                return JsonResponse({"error": "この本は現在貸出中です"}, status=409)
-
+        if book.is_suspended:
+            return JsonResponse({"error": "この本は貸出停止中です"}, status=409)
+        lent = Rental.objects.filter(book=book, return_date__isnull=True, is_lost=False).count()
+        if lent >= book.total_copies:
+            return JsonResponse({"error": "この本は現在貸出中です"}, status=409)
+    
     return JsonResponse({
         "isbn": book.isbn,
         "title": book.title,
