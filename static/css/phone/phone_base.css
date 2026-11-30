@@ -109,3 +109,62 @@ main {
 .book-search .book-list a.book-card-link {
     color: inherit !important;
 }
+
+/* =========================
+   PCレイアウト（768px以上）
+   下部フッターを上部ヘッダーナビにする
+========================= */
+@media (min-width: 768px) {
+    body {
+        padding-top: 64px;
+    }
+
+    .phone-footer {
+        top: 0;
+        bottom: auto;
+        height: 64px;
+
+        /* メニューは右寄せ */
+        justify-content: flex-end;
+        gap: 8px;
+
+        border-top: none;
+        border-bottom: 1px solid #e5e7eb;
+        box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+
+        /* 中身は最大1100pxで中央に寄せる */
+        padding: 0 max(24px, calc((100% - 1100px) / 2));
+    }
+
+    .footer-item {
+        flex: 0 0 auto;
+        flex-direction: row;
+        gap: 8px;
+        height: 44px;
+        max-width: none;
+        padding: 0 16px;
+        font-size: 14px;
+        border-radius: 10px;
+    }
+
+    .footer-item svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    /* マウスを乗せたとき */
+    .footer-item:hover {
+        background-color: #eff6ff;
+        color: #2563eb;
+    }
+
+    .footer-item.active:hover {
+        background-color: var(--bs-primary-bg-subtle, #cfe2ff);
+    }
+
+    /* 下にフッターが無いので下の余白を減らす */
+    main {
+        min-height: calc(100vh - 64px);
+        padding-bottom: 48px;
+    }
+}

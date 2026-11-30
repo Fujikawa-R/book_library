@@ -13,6 +13,9 @@
 <main class="book-search">
     <div class="search-content">
 
+        <!-- 検索条件（PCでは左側の列） -->
+        <aside class="search-side">
+
         <!-- 検索フォーム -->
         <form class="search-form" method="get">
             <div class="search-row">
@@ -89,6 +92,11 @@
                 冊数順
             </a>
         </div>
+
+        </aside>
+
+        <!-- 検索結果（PCでは右側の列） -->
+        <div class="search-results">
 
         <!-- 検索結果 -->
         <div class="result-header">
@@ -181,6 +189,8 @@
             {% endfor %}
 
         </section>
+
+        </div>
 
     </div>
 </main>

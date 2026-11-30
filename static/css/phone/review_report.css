@@ -285,3 +285,14 @@
     line-height: 1.6;
     color: #64748b;
 }
+
+/* =========================
+   PCレイアウト（768px以上）
+   入力画面は幅を広げすぎず中央に置く
+========================= */
+@media (min-width: 768px) {
+    .report-page {
+        min-height: calc(100vh - 64px);
+        padding: 40px 24px 48px;
+    }
+}

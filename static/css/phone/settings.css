@@ -415,3 +415,102 @@
         padding: 12px;
     }
 }
+
+/* =========================
+   PCレイアウト（768px以上）
+   入力画面は幅を広げすぎず中央に置く
+========================= */
+@media (min-width: 768px) {
+    .setting-page {
+        min-height: calc(100vh - 64px);
+        padding: 40px 24px 48px;
+    }
+
+    /* 下のフッターが無いのでトーストも下に寄せる */
+    .toast {
+        bottom: 32px;
+    }
+}
+
+/* =========================
+   広いPC（1024px以上）
+   左にアカウント情報とログアウト、右に設定フォームの2列にする
+========================= */
+@media (min-width: 1024px) {
+    .setting-container {
+        max-width: 960px;
+        padding: 32px;
+
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+        column-gap: 40px;
+    }
+
+    /* 左：アカウント情報（アイコンを上にして縦並び） */
+    .student-header {
+        grid-column: 1;
+        grid-row: 1 / 4;
+
+        flex-direction: column-reverse;
+        justify-content: flex-end;
+        gap: 16px;
+        padding: 32px 20px;
+
+        text-align: center;
+        background-color: #eff6ff;
+        border: 1px solid #dbeafe;
+        border-bottom: 1px solid #dbeafe;
+        border-radius: 16px;
+    }
+
+    .student-icon {
+        width: 88px;
+        height: 88px;
+        background-color: #ffffff;
+    }
+
+    .student-icon svg {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* 左下：ログアウト */
+    .logout-form {
+        grid-column: 1;
+        grid-row: 4;
+        margin-top: 16px;
+        padding-top: 0;
+        border-top: none;
+    }
+
+    /* 右：タイトル・メッセージ・フォーム */
+    .setting-title {
+        grid-column: 2;
+        grid-row: 1;
+        margin: 0 0 24px;
+        font-size: 22px;
+    }
+
+    .form-message {
+        grid-column: 2;
+        grid-row: 2;
+        margin-bottom: 24px;
+    }
+
+    .setting-form {
+        grid-column: 2;
+        grid-row: 3 / 5;
+    }
+
+    /* 名前とメールアドレスなどは横に広くなりすぎないようにする */
+    .setting-form .form-group,
+    .setting-form .password-section {
+        max-width: 560px;
+    }
+
+    .setting-actions {
+        max-width: 560px;
+    }
+}
+

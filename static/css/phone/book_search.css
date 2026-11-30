@@ -141,6 +141,15 @@
     pointer-events: none;
 }
 
+/* 「すべて表示」で広げたときはPCと同じく、タグ一覧の中だけをスクロールさせる
+   （スマホは高さの基準になる枠がないので、画面の半分までにする） */
+.tag-input:not(.is-collapsed) {
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
 .tag-chip {
     display: inline-flex;
 }
@@ -525,5 +534,124 @@
 
     .book-info h3 {
         font-size: 15px;
+    }
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   横幅を広げて本を複数列で並べる
+========================= */
+@media (min-width: 768px) {
+    .book-search {
+        min-height: calc(100vh - 64px);
+        padding-bottom: 48px;
+    }
+
+    .search-content {
+        max-width: 1100px;
+        padding: 32px 24px;
+    }
+
+    .book-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    /* 同じ行のカードの高さをそろえる */
+    .book-card-link,
+    .book-card {
+        height: 100%;
+    }
+}
+
+/* =========================
+   広いPC（1024px以上）
+   左に検索条件、右に検索結果の2列にする
+========================= */
+@media (min-width: 1024px) {
+    .search-content {
+        display: grid;
+        grid-template-columns: 320px minmax(0, 1fr);
+        gap: 32px;
+        align-items: start;
+    }
+
+    /* 検索条件はスクロールしても左に残す（長いときは中だけスクロール） */
+    .search-side {
+        position: sticky;
+        top: 96px;
+        max-height: calc(100vh - 120px);
+        overflow-y: auto;
+        padding: 20px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    /* 検索欄は狭いので、検索ボタンは入力欄の下に全幅で置く */
+    .search-side .search-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .search-side .search-input-wrapper {
+        flex: none;
+    }
+
+    .search-side .search-submit {
+        height: 44px;
+    }
+
+    /* カードの中にあるのでタグ欄の枠は外す */
+    .search-side .search-tags {
+        padding: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    /* 左側の並び：表示順 → ISBNコードで検索 → 検索フォーム（HTMLの順番はスマホと同じまま） */
+    .search-side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .search-side .filter-area {
+        order: 1;
+        margin: 0;
+    }
+
+    .search-side .isbn-button {
+        order: 2;
+        margin: 0;
+    }
+
+    .search-side .search-form {
+        order: 3;
+    }
+
+    /* 「すべて表示」で広げても左のカードは画面の高さに収め、
+       残りの高さをタグ一覧に使って、タグ一覧の中だけをスクロールさせる */
+    .search-side .search-form,
+    .search-side .search-tags {
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    /* スクロールの設定はスマホと共通。PCは左のカードの残りの高さに合わせる */
+    .search-side .tag-input:not(.is-collapsed) {
+        flex: 1 1 auto;
+        max-height: none;
+        min-height: 80px; /* 画面がとても低くても最低これだけは見せる */
+    }
+
+    .search-side .filter-btn {
+        flex: 1;
+    }
+
+    .result-header h2 {
+        font-size: 20px;
     }
 }
