@@ -12,8 +12,6 @@ urlpatterns = [
     path("books/", views.book_list, name="book_list"),
     path("books/add/", views.book_add, name="book_add"),
     path("books/<str:isbn>/", views.book_detail, name="book_detail"),
-    path("books/<str:isbn>/suspend/", views.book_suspend_toggle, name="book_suspend_toggle"),
-    path("books/<str:isbn>/lost/", views.book_lost, name="book_lost"),
     # 利用者
     path("users/", views.user_list, name="user_list"),
     path("users/<int:user_id>/", views.user_detail, name="user_detail"),
@@ -24,7 +22,6 @@ urlpatterns = [
     path("users/<int:user_id>/extend/cancel/", views.user_cancel_extension, name="user_cancel_extension"),
     # 学科
     path("departments/", views.department_list, name="department_list"),
-    path("departments/<int:department_id>/deactivate/", views.department_deactivate, name="department_deactivate"),
     path("departments/<int:department_id>/reactivate/", views.department_reactivate, name="department_reactivate"),
     # 貸出状況
     path("rentals/", views.rental_list, name="rental_list"),
