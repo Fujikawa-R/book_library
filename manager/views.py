@@ -796,9 +796,6 @@ def _get_rental_reason(request, rental_id):
     return reason
 
 
-FORCE_RETURN_NOTICE_NAME = "強制返却"  # 通知種別の名前（library/migrations/0011 で作る）
-
-
 @admin_required
 @require_POST
 def rental_force_return(request, rental_id):
@@ -821,7 +818,7 @@ def rental_force_return(request, rental_id):
         rental.save(update_fields=["return_date", "admin_reason", "admin_user", "admin_processed_at"])
 
         # 通知一覧に、普通の「返却」とは別の「強制返却」として出す
-        notice_class = NoticeClass.objects.filter(name=FORCE_RETURN_NOTICE_NAME).first()
+        notice_class = NoticeClass.objects.filter(code=NoticeClass.Code.FORCE_RETURN).first()
         if notice_class:
             AdminNotice.objects.get_or_create(
                 notice_class=notice_class, rental=rental, defaults={"student_id": rental.student_id}
@@ -1020,7 +1017,7 @@ def notice_detail(request, notice_id):
     return render(request, "manager/notice_detail.html", {
         "notice": notice,
         "rental": notice.rental,
-        "is_force_return": notice.notice_class.name == FORCE_RETURN_NOTICE_NAME,
+        "is_force_return": notice.notice_class.code == NoticeClass.Code.FORCE_RETURN,
         "back_url": back_url,
     })
 

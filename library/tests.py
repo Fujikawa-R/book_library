@@ -195,10 +195,10 @@ class NoticeClassCodeTests(TestCase):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
         self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request", "welcome",
-                                 "lend", "return", "long_loan", "graduating_soon"})
+                                 "lend", "return", "long_loan", "graduating_soon", "force_return"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
         # 0002 / 0006 で名前だけで作られた管理者向けの種別にも、作り直さずにコードが付く
-        for name in ("貸出", "返却", "4か月貸出中", "卒業間近"):
+        for name in ("貸出", "返却", "4か月貸出中", "卒業間近", "強制返却"):
             self.assertEqual(NoticeClass.objects.filter(name=name).count(), 1)
         self.assertFalse(NoticeClass.objects.filter(code=None).exists())
 
@@ -717,7 +717,7 @@ class ForceReturnAdminNoticeTests(TestCase):
     def test_creates_force_return_notice(self):
         self._force_return()
         notice = AdminNotice.objects.get(rental=self.rental)
-        self.assertEqual(notice.notice_class.name, "強制返却")
+        self.assertEqual(notice.notice_class.code, "force_return")
         self.assertEqual(notice.student, self.student)
         self.assertFalse(notice.is_seen)
 
@@ -821,3 +821,31 @@ class PermissionDeniedTests(TestCase):
         self.assertTemplateUsed(res, "403.html")
         self.assertContains(res, "このページは開けません", status_code=403)
         self.assertContains(res, reverse("phone:mypage"), status_code=403)
+
+
+class MypageLoanLimitTests(TestCase):
+    """マイページに、同時に借りられる冊数（システム設定）を出す。"""
+
+    def setUp(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                              department=dept, enrollment_year=2025)
+        self.client.force_login(user)
+        setting = SiteSetting.load()
+        setting.max_loans = 3
+        setting.save()
+
+    def test_shows_limit_and_remaining(self):
+        Rental.objects.create(student=self.student, book=Book.objects.create(title="本1", isbn="9784000000001"))
+        res = self.client.get(reverse("phone:mypage"))
+        self.assertContains(res, "1 / 3冊")
+        self.assertContains(res, "同時に3冊まで借りられます（あと2冊）")
+
+    def test_shows_when_limit_reached(self):
+        for i in range(3):
+            Rental.objects.create(student=self.student,
+                                  book=Book.objects.create(title=f"本{i}", isbn=f"978400000001{i}"))
+        res = self.client.get(reverse("phone:mypage"))
+        self.assertContains(res, "3 / 3冊")
+        self.assertContains(res, "同時に借りられるのは3冊までです")
