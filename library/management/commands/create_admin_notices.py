@@ -23,8 +23,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         today = timezone.localdate()
-        four = NoticeClass.objects.filter(name="4か月貸出中").first()
-        grad = NoticeClass.objects.filter(name="卒業間近").first()
+        four = NoticeClass.objects.filter(code=NoticeClass.Code.LONG_LOAN).first()
+        grad = NoticeClass.objects.filter(code=NoticeClass.Code.GRADUATING_SOON).first()
         if not four or not grad:
             self.stderr.write("通知種別がありません。先に python manage.py migrate を実行してください")
             return

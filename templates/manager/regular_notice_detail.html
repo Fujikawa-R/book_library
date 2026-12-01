@@ -128,11 +128,31 @@
       </template>
     </section>
 
-    <div class="text-end">
-      <a href="{% url 'manager:regular_notice_list' %}" class="btn btn-outline-secondary me-2">キャンセル</a>
-      <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>{% if is_new %}作成{% else %}保存{% endif %}</button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      {% if not is_new and not notice_class.code %}
+      {# 削除は別のフォーム（下の delete-form）から送る。フォームは入れ子にできないので form 属性で紐づける #}
+      {% if has_history %}
+      <span class="d-inline-block" tabindex="0" title="送信履歴があるため削除できません">
+        <button type="button" class="btn btn-outline-danger" disabled><i class="bi bi-trash me-1"></i>この通知種別を削除</button>
+      </span>
+      <span class="form-text m-0">送信履歴があるため削除できません。</span>
+      {% else %}
+      <button type="submit" form="delete-form" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i>この通知種別を削除</button>
+      {% endif %}
+      {% endif %}
+      <div class="ms-auto">
+        <a href="{% url 'manager:regular_notice_list' %}" class="btn btn-outline-secondary me-2">キャンセル</a>
+        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-check-lg me-1"></i>{% if is_new %}作成{% else %}保存{% endif %}</button>
+      </div>
     </div>
   </form>
+
+  {% if not is_new and not notice_class.code and not has_history %}
+  <form method="post" action="{% url 'manager:regular_notice_delete' notice_class.pk %}" id="delete-form"
+        onsubmit="return confirm('通知種別「{{ notice_class.name|escapejs }}」と、その通知日をすべて削除します。元に戻せません。よろしいですか？');">
+    {% csrf_token %}
+  </form>
+  {% endif %}
 </main>
 
 <script>

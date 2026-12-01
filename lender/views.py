@@ -232,7 +232,7 @@ def _register_loans(student, isbns):
     if len(borrowed_ids) + len(books) > max_loans:
         raise ValueError(f"同時に借りられるのは{max_loans}冊までです（現在{len(borrowed_ids)}冊借りています）")
 
-    notice_class = NoticeClass.objects.filter(name="貸出").first()
+    notice_class = NoticeClass.objects.filter(code=NoticeClass.Code.LEND).first()
     for book in books:
         rental = Rental.objects.create(student=student, book=book)
         if notice_class:
@@ -254,7 +254,7 @@ def _register_returns(student, isbns):
     rental_ids = [pk for pk, _ in rows]
     Rental.objects.filter(pk__in=rental_ids).update(return_date=timezone.localdate())
 
-    notice_class = NoticeClass.objects.filter(name="返却").first()
+    notice_class = NoticeClass.objects.filter(code=NoticeClass.Code.RETURN).first()
     if notice_class:
         for rental in Rental.objects.filter(pk__in=rental_ids):
             AdminNotice.objects.get_or_create(

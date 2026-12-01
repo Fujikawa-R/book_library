@@ -40,6 +40,7 @@ urlpatterns = [
     path("regular-notices/", views.regular_notice_list, name="regular_notice_list"),
     path("regular-notices/add/", views.regular_notice_add, name="regular_notice_add"),
     path("regular-notices/<int:class_id>/", views.regular_notice_detail, name="regular_notice_detail"),
+    path("regular-notices/<int:class_id>/delete/", views.regular_notice_delete, name="regular_notice_delete"),
     # システム設定
     path("settings/", views.site_setting, name="site_setting"),
     # 管理者・貸借用PCのアカウント作成
