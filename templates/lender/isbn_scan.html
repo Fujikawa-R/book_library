@@ -85,6 +85,7 @@ render();
 
 async function addBook(raw) {
   if (busy) return;
+  input.value = "";
   const code = raw.replace(/[-\s]/g, "");
   if (!/^(\d{13}|\d{9}[\dXx])$/.test(code)) {
     show("ISBNは10桁または13桁で入力してください");
