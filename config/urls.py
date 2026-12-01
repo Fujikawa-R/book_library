@@ -27,3 +27,8 @@ urlpatterns = [
     path("manager/", include("manager.urls")),
     path("", RedirectView.as_view(pattern_name="phone:login"), name="index"),
 ]
+
+# ページが見つからないとき（DEBUG = False のときだけ使われる）
+handler404 = "config.views.page_not_found"
+# 権限がないとき（DEBUG に関係なく使われる）
+handler403 = "config.views.permission_denied"
