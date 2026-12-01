@@ -5,7 +5,8 @@
 マイグレーションファイルを作り直したときや、flush の後に migrate したときも自動でそろう。
 """
 
-# 使える置き換え文字: {name} {title} {due_date} {days}（評価のお願いは {name} {title} {url}）
+# 使える置き換え文字: {name} {title} {due_date} {days}
+# （評価のお願いは {name} {title} {url}、アカウント登録は {name} {url}）
 NOTICE_CLASSES = [
     {
         "code": "due_soon",
@@ -45,6 +46,15 @@ NOTICE_CLASSES = [
         "text": (
             "{name}さん、『{title}』の返却ありがとうございました。\n"
             "よければ、この本の評価を書いてください。次に読む人の参考になります。\n{url}"
+        ),
+    },
+    {
+        # 生徒がアカウントを作った直後に送る。{url} はマイページ
+        "code": "welcome",
+        "name": "アカウント登録",
+        "text": (
+            "{name}さん、図書室のアカウント登録が完了しました。\n"
+            "返却期限のお知らせなどは、このSlackに届きます。\n{url}"
         ),
     },
 ]

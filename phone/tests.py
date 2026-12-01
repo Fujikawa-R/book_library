@@ -14,6 +14,9 @@ from library.models import Book, Rental, Review
 class SignupSlackTests(TestCase):
     def setUp(self):
         self.department = Department.objects.create(name="情報システム科")
+        # 登録後の「アカウント登録」通知で本物の Slack に送らないようにする
+        self.send_dm = mock.patch("library.slack.send_dm").start()
+        self.addCleanup(mock.patch.stopall)
 
     def post(self, email="t.taro.sys25@morijyobi.ac.jp", student_id="4250001"):
         return self.client.post(reverse("phone:signup"), {
@@ -224,3 +227,60 @@ class ReviewPeriodTests(TestCase):
     def test_lender_never(self):
         self.client.force_login(User.objects.create_lender(1))
         self.assertCanReview(False)
+
+
+@override_settings(SLACK_BOT_TOKEN="xoxb-test", SITE_URL="https://yomyom.example.com")
+@mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+class SignupWelcomeTests(TestCase):
+    """アカウントを作った直後に「アカウント登録」の通知を Slack で送る。"""
+
+    def setUp(self):
+        self.department = Department.objects.create(name="情報システム科")
+
+    def post(self):
+        return self.client.post(reverse("phone:signup"), {
+            "email": "t.taro.sys25@morijyobi.ac.jp",
+            "student_id": "4250001",
+            "student_name": "テスト太郎",
+            "department": str(self.department.id),
+            "admission_year": "2025",
+            "password1": "Very-Secret-pass123",
+            "password2": "Very-Secret-pass123",
+        })
+
+    @mock.patch("library.slack.send_dm")
+    def test_welcome_sent(self, send_dm, lookup):
+        res = self.post()
+        self.assertRedirects(res, reverse("phone:mypage"), fetch_redirect_response=False)
+        send_dm.assert_called_once()
+        slack_id, text = send_dm.call_args.args
+        self.assertEqual(slack_id, "U123")
+        self.assertIn("テスト太郎さん", text)
+        self.assertIn("https://yomyom.example.com/phone/mypage/", text)
+
+    @mock.patch("library.slack.send_dm", side_effect=slack.SlackError("channel_not_found"))
+    def test_send_failure_does_not_block_signup(self, send_dm, lookup):
+        res = self.post()
+        self.assertRedirects(res, reverse("phone:mypage"), fetch_redirect_response=False)
+        self.assertTrue(Student.objects.filter(student_no="4250001").exists())
+
+    @mock.patch("library.slack.send_dm")
+    def test_edited_text_is_used(self, send_dm, lookup):
+        from library.models import NoticeClass
+        NoticeClass.objects.filter(code="welcome").update(text="ようこそ {name}さん")
+        self.post()
+        self.assertEqual(send_dm.call_args.args[1], "ようこそ テスト太郎さん")
+
+    @mock.patch("library.slack.send_dm")
+    def test_failed_signup_sends_nothing(self, send_dm, lookup):
+        Student.objects.create(
+            user=User.objects.create_user("other@morijyobi.ac.jp", "x"), student_no="4250001",
+            student_name="先客", department=self.department, enrollment_year=2025)
+        self.post()  # 学籍番号が重複して登録できない
+        send_dm.assert_not_called()
+
+    @override_settings(SLACK_BOT_TOKEN="")
+    @mock.patch("library.slack.send_dm")
+    def test_skipped_without_token(self, send_dm, lookup):
+        self.post()
+        send_dm.assert_not_called()

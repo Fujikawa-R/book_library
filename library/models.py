@@ -298,6 +298,7 @@ class NoticeClass(models.Model):
         GRADUATION = "graduation", "卒業前の返却"
         MANUAL = "manual", "個別通知"  # 管理者が貸出詳細から本文を書いて送る通知
         REVIEW_REQUEST = "review_request", "評価のお願い"  # 貸借PCで返却した直後に送る通知
+        WELCOME = "welcome", "アカウント登録"  # 生徒がアカウントを作った直後に送る通知
 
     class Target(models.TextChoices):
         """定期通知（NoticeDate の日に送る通知）の送り先。"""

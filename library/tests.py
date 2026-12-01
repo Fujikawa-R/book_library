@@ -194,7 +194,7 @@ class NoticeClassCodeTests(TestCase):
     def test_seeded_after_migrate(self):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
-        self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request"})
+        self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request", "welcome"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
 
     @override_settings(SLACK_BOT_TOKEN="xoxb-test")
