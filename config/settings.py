@@ -78,6 +78,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # DEBUG = True の間も、ページがないときは自作の 404 画面を出す（config/middleware.py）
+    'config.middleware.ErrorPageMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
