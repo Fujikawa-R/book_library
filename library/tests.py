@@ -665,3 +665,27 @@ class ReviewRequestTests(TestCase):
         self.assertIsNotNone(self.rental.return_date)
         _, text = send_dm.call_args.args
         self.assertIn("https://yomyom.example.test/phone/books/9784000000001/", text)
+
+
+class PhoneSettingIconTests(TestCase):
+    """スマホの設定画面のアイコンは、生徒と管理者で分ける。"""
+
+    def _get(self, user):
+        self.client.force_login(user)
+        return self.client.get(reverse("phone:setting"))
+
+    def test_student_icon(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
+                                        role=User.Role.STUDENT)
+        Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                               department=dept, enrollment_year=2025)
+        res = self._get(user)
+        self.assertContains(res, 'class="student-icon"')
+        self.assertNotContains(res, "student-icon is-admin")
+
+    def test_admin_icon(self):
+        admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        res = self._get(admin)
+        self.assertContains(res, 'class="student-icon is-admin"')
+        self.assertNotContains(res, 'class="student-icon"')
