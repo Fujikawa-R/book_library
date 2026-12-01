@@ -80,9 +80,17 @@
 <main class="page-container">
     <div class="page-header">
         <h1 class="page-title"><i class="bi bi-journal-bookmark"></i>貸出詳細</h1>
-        <a href="{% url 'manager:rental_list' %}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>一覧に戻る
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            {% if notice_back_url %}
+            {# 通知詳細から開いたときだけ #}
+            <a href="{{ notice_back_url }}" class="btn btn-outline-primary">
+                <i class="bi bi-arrow-left me-1"></i>通知詳細に戻る
+            </a>
+            {% endif %}
+            <a href="{% url 'manager:rental_list' %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+            </a>
+        </div>
     </div>
 
     <table class="table table-bordered rental-table">
@@ -205,6 +213,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <form method="post" action="{% url 'manager:rental_force_return' rental_id=rental.id %}" class="modal-content">
                 {% csrf_token %}
+                {% if from_notice %}<input type="hidden" name="notice" value="{{ from_notice.pk }}"><input type="hidden" name="notice_next" value="{{ notice_next }}">{% endif %}
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="forceReturnModalLabel">強制返却</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
@@ -230,6 +239,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <form method="post" action="{% url 'manager:rental_mark_lost' rental_id=rental.id %}" class="modal-content">
                 {% csrf_token %}
+                {% if from_notice %}<input type="hidden" name="notice" value="{{ from_notice.pk }}"><input type="hidden" name="notice_next" value="{{ notice_next }}">{% endif %}
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="lostModalLabel">紛失</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
@@ -269,6 +279,7 @@
 
                 <form method="post" action="{% url 'manager:rental_send_notice' rental_id=rental.id %}" id="notice-form">
                     {% csrf_token %}
+                    {% if from_notice %}<input type="hidden" name="notice" value="{{ from_notice.pk }}"><input type="hidden" name="notice_next" value="{{ notice_next }}">{% endif %}
                     <div class="mb-3">
                         <select class="form-select" id="notice-preset" name="notice_class">
                             {% for preset in notice_presets %}

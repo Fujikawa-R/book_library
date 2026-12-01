@@ -58,7 +58,7 @@ from django.utils import timezone  # noqa: E402
 
 from accounts.models import Department, Student, User  # noqa: E402
 from library import notices  # noqa: E402
-from library.models import Book, Notice, Rental  # noqa: E402
+from library.models import AdminNotice, Book, Notice, Rental  # noqa: E402
 
 
 def _aware(d):
@@ -694,3 +694,83 @@ class PhoneSettingIconTests(TestCase):
         res = self._get(admin)
         self.assertContains(res, 'class="student-icon is-admin"')
         self.assertNotContains(res, 'class="student-icon"')
+
+
+class ForceReturnAdminNoticeTests(TestCase):
+    """manager で強制返却したら、通知一覧に「強制返却」の通知が出る（普通の返却とは別）。"""
+
+    def setUp(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
+                                        role=User.Role.STUDENT)
+        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                              department=dept, enrollment_year=2025)
+        self.book = Book.objects.create(title="Django入門", isbn="9784000000001")
+        self.rental = Rental.objects.create(student=self.student, book=self.book)
+        self.admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+    def _force_return(self):
+        return self.client.post(reverse("manager:rental_force_return", args=[self.rental.id]),
+                                {"reason": "卒業したため"})
+
+    def test_creates_force_return_notice(self):
+        self._force_return()
+        notice = AdminNotice.objects.get(rental=self.rental)
+        self.assertEqual(notice.notice_class.name, "強制返却")
+        self.assertEqual(notice.student, self.student)
+        self.assertFalse(notice.is_seen)
+
+    def test_notice_list_shows_force_return_without_reason(self):
+        self._force_return()
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertContains(res, "is-force-return")
+        self.assertNotContains(res, "卒業したため")  # 理由は詳細でだけ見せる
+        notice = AdminNotice.objects.get(rental=self.rental)
+        self.assertContains(res, reverse("manager:notice_detail", args=[notice.pk]))
+
+    def test_notice_detail_shows_reason_and_marks_seen(self):
+        self._force_return()
+        notice = AdminNotice.objects.get(rental=self.rental)
+        res = self.client.get(reverse("manager:notice_detail", args=[notice.pk]))
+        self.assertContains(res, "卒業したため")
+        self.assertContains(res, "admin@example.com")
+        notice.refresh_from_db()
+        self.assertTrue(notice.is_seen)
+
+    def test_notice_pages_are_admin_only(self):
+        self._force_return()
+        notice = AdminNotice.objects.get(rental=self.rental)
+        self.client.force_login(self.student.user)
+        self.assertEqual(self.client.get(reverse("manager:notice_list")).status_code, 403)
+        self.assertEqual(
+            self.client.get(reverse("manager:notice_detail", args=[notice.pk])).status_code, 403
+        )
+
+    def test_no_notice_when_already_returned(self):
+        self._force_return()
+        self._force_return()  # 2回目は「すでに返却済み」で何もしない
+        self.assertEqual(AdminNotice.objects.filter(rental=self.rental).count(), 1)
+
+    def test_rental_detail_links_back_to_notice_detail(self):
+        self._force_return()
+        notice = AdminNotice.objects.get(rental=self.rental)
+        detail_url = reverse("manager:notice_detail", args=[notice.pk])
+        rental_url = reverse("manager:rental_detail", args=[self.rental.id])
+
+        # 通知詳細の「貸出詳細を見る」に、戻るための印が付いている
+        res = self.client.get(detail_url + "?next=/manager/notices/%3Fpage%3D2")
+        self.assertContains(res, f"{rental_url}?notice={notice.pk}")
+
+        # 貸出詳細に「通知詳細に戻る」が出て、通知一覧のページも引き継ぐ
+        res = self.client.get(rental_url, {"notice": notice.pk, "notice_next": "/manager/notices/?page=2"})
+        self.assertContains(res, "通知詳細に戻る")
+        self.assertContains(res, detail_url + "?next=%2Fmanager%2Fnotices%2F%3Fpage%3D2")
+
+        # 印がなければ出ない。別の貸出の通知や、外へのURLは受け付けない
+        self.assertNotContains(self.client.get(rental_url), "通知詳細に戻る")
+        other = Rental.objects.create(student=self.student, book=Book.objects.create(title="別の本", isbn="9784000000002"))
+        res = self.client.get(reverse("manager:rental_detail", args=[other.id]), {"notice": notice.pk})
+        self.assertNotContains(res, "通知詳細に戻る")
+        res = self.client.get(rental_url, {"notice": notice.pk, "notice_next": "https://evil.example/"})
+        self.assertNotContains(res, "evil.example")
