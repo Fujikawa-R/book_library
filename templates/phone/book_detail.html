@@ -5,7 +5,7 @@
 {% block title %}図書詳細{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=11">
 {% endblock %}
 
 {% block content %}
@@ -133,7 +133,7 @@
                     <form method="post" class="review-form" id="review-form" {% if not error %}hidden{% endif %}>
                         {% csrf_token %}
 
-                        <span class="data-label">評価点</span>
+                        <span class="data-label">評価点<span class="required-badge">必須</span></span>
                         <div class="star-input">
                             {% for p in point_choices %}
                                 <input type="radio" name="point" value="{{ p }}" id="point-{{ p }}"
@@ -141,12 +141,21 @@
                                 <label for="point-{{ p }}" title="{{ p }}点">★</label>
                             {% endfor %}
                         </div>
+                        <p class="star-hint">★をタップして評価点を選んでください</p>
 
                         <label class="data-label" for="review-comment">コメント（任意）</label>
                         <textarea name="comment" id="review-comment" rows="5" maxlength="1000"
                                   placeholder="本の感想を書いてください">{{ form_comment }}</textarea>
 
-                        <span class="data-label">タグ（任意・{{ review_tag_limit }}個まで）</span>
+                        <!-- 図書検索の「タグで絞り込み」と同じく、選択数と「選択を解除」を出す -->
+                        <div class="tag-select-head">
+                            <span class="data-label">
+                                タグ（任意・{{ review_tag_limit }}個まで）<span id="tag-selected-count" hidden></span>
+                            </span>
+                            {% if tag_choices %}
+                                <button type="button" class="tag-clear-link" id="tag-clear" hidden>選択を解除</button>
+                            {% endif %}
+                        </div>
                         <!-- 1. 新規タグ入力 -->
                         <input type="text" name="new_tags" class="new-tag-input" value="{{ form_new_tags }}"
                                placeholder="新しいタグ（「,」や空白で区切る）" aria-label="新しいタグ">
@@ -305,7 +314,23 @@
         const empty = document.getElementById("tag-search-empty");
         const form = document.getElementById("review-form");
         const chips = Array.from(list.querySelectorAll(".tag-chip"));
+        const checks = Array.from(list.querySelectorAll("input[type=checkbox]"));
+        const count = document.getElementById("tag-selected-count");
+        const clear = document.getElementById("tag-clear");
         let expanded = false;
+
+        // 選択中の数を見出しに出し、1つ以上選んでいるときだけ「選択を解除」を出す
+        function updateCount() {
+            const n = checks.filter(function (c) { return c.checked; }).length;
+            count.textContent = "（" + n + "個選択中）";
+            count.hidden = n === 0;
+            clear.hidden = n === 0;
+        }
+        list.addEventListener("change", updateCount);
+        clear.addEventListener("click", function () {
+            checks.forEach(function (c) { c.checked = false; });
+            updateCount();
+        });
 
         // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
         chips.filter(function (c) { return c.querySelector("input").checked; })
@@ -347,10 +372,11 @@
         // フォームが表示されたとき（非表示中は高さが測れない）に再計算する
         new MutationObserver(update).observe(form, { attributes: true, attributeFilter: ["hidden"] });
         form.addEventListener("reset", function () {
-            setTimeout(function () { search.value = ""; expanded = false; update(); }, 0);
+            setTimeout(function () { search.value = ""; expanded = false; update(); updateCount(); }, 0);
         });
 
         update();
+        updateCount();
     })();
 </script>
 
