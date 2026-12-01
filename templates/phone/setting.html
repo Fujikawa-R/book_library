@@ -4,7 +4,7 @@
 {% block title %}設定{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}">
+<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -23,7 +23,13 @@
                 <h1>管理者</h1>
                 {% endif %}
             </div>
-<div class="student-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-1a7 7 0 0 1 14 0v1"></path></svg></div>        </div>
+            <!-- アイコン（生徒は人、管理者は盾付きの人で色も変える） -->
+            {% if student %}
+            <div class="student-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-1a7 7 0 0 1 14 0v1"></path></svg></div>
+            {% else %}
+            <div class="student-icon is-admin"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><circle cx="12" cy="10" r="2.5"></circle><path d="M8 16.5a4.5 4.5 0 0 1 8 0"></path></svg></div>
+            {% endif %}
+        </div>
 
         <h2 class="setting-title">アカウント設定</h2>
 

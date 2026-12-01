@@ -64,6 +64,12 @@
     height: 24px;
 }
 
+/* 管理者のアイコンは色を変えて生徒と見分けやすくする */
+.student-icon.is-admin {
+    background-color: #fef3c7;
+    color: #b45309;
+}
+
 /* =========================
    タイトル
 ========================= */
@@ -468,6 +474,10 @@
         width: 88px;
         height: 88px;
         background-color: #ffffff;
+    }
+
+    .student-icon.is-admin {
+        background-color: #fffbeb;
     }
 
     .student-icon svg {
