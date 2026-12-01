@@ -26,7 +26,6 @@ urlpatterns = [
     path("scan/qr/<mode:mode>/", views.qr_scan, name="qr_scan"),
     path("auth/submit/<mode:mode>/", views.auth_submit, name="auth_submit"), 
     path("finish/", views.finish, name="finish"),
-    path("cancel/", views.cancel, name="cancel"),
     path("book/<str:isbn>/", views.book_info, name="book_info"),
     path("selected/<mode:mode>/", views.save_selected_books, name="save_selected_books"),
 ]

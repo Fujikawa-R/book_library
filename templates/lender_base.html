@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}yomyom{% endblock %}</title>
+  <title>{% block title %}yom yom{% endblock %}</title>
   <link rel="stylesheet"
       href="{% static 'vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css' %}">
   {% block extra_head %}{% endblock %}
@@ -15,7 +15,7 @@
   <header class="app-header">
     <p class="app-header__title mt-3" id="app-logo">
       <i class="bi bi-book-half"></i>
-        yomyom
+        yom yom
     </p>
     {% with page=request.resolver_match.url_name %}
       {% if page == "isbn_scan" or page == "qr_scan" or page == "auth_submit" %}
