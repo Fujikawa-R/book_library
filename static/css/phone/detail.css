@@ -401,6 +401,30 @@
     border-color: #2563eb;
 }
 
+/* 必須マーク（評価点） */
+.required-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background-color: #dc2626;
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    vertical-align: 1px;
+}
+
+/* 評価点が未選択のときだけ案内を出す */
+.star-hint {
+    margin: -4px 0 4px;
+    color: #dc2626;
+    font-size: 12px;
+}
+
+.star-input:has(input:checked) + .star-hint {
+    display: none;
+}
+
 /* 星の入力（DOMは5→1の順。row-reverseで左から1→5に見せる） */
 .star-input {
     display: flex;
@@ -509,6 +533,37 @@
 .tag-input.is-collapsed {
     max-height: var(--collapsed-height);
     overflow: hidden;
+}
+
+/* 「すべて表示」で広げたときは図書検索と同じく、タグ一覧の中だけをスクロールさせる */
+.tag-input:not(.is-collapsed) {
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
+/* タグ見出し（選択数と「選択を解除」） */
+.tag-select-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tag-clear-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.tag-clear-link[hidden],
+#tag-selected-count[hidden] {
+    display: none;
 }
 
 .tag-input.is-collapsed::after {
