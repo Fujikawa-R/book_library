@@ -36,6 +36,7 @@ urlpatterns = [
     path("reports/<int:report_id>/seen/", views.report_set_seen, name="report_set_seen"),
     # 通知
     path("notices/", views.notice_list, name="notice_list"),
+    path("notices/<int:notice_id>/", views.notice_detail, name="notice_detail"),
     path("notices/<int:notice_id>/seen/", views.notice_mark_seen, name="notice_mark_seen"),
     path("regular-notices/", views.regular_notice_list, name="regular_notice_list"),
     path("regular-notices/add/", views.regular_notice_add, name="regular_notice_add"),

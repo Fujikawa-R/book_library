@@ -626,6 +626,38 @@ def rental_list(request):
 
 
 @admin_required
+def _from_notice(request, rental_id):
+    """通知詳細から開いたときの、その通知と通知一覧の戻り先。通知詳細へ戻るリンクに使う。
+    GET（リンク）でも POST（貸出詳細のフォーム）でも受け取る。関係ない通知なら None。"""
+    data = request.POST if request.method == "POST" else request.GET
+    notice_id = data.get("notice", "")
+    if not notice_id.isdigit():
+        return None, ""
+    notice = AdminNotice.objects.filter(pk=notice_id, rental_id=rental_id).first()
+    if notice is None:
+        return None, ""
+    notice_next = data.get("notice_next", "")
+    if not notice_next.startswith("/manager/notices/"):
+        notice_next = ""
+    return notice, notice_next
+
+
+def _notice_back_query(notice, notice_next):
+    """貸出詳細の URL に付ける「通知詳細から来た」印。"""
+    if notice is None:
+        return ""
+    params = {"notice": notice.pk}
+    if notice_next:
+        params["notice_next"] = notice_next
+    return "?" + urlencode(params)
+
+
+def _back_to_rental(request, rental_id):
+    """貸出詳細へ戻す。通知詳細から来ていれば、その印も付けたままにする。"""
+    notice, notice_next = _from_notice(request, rental_id)
+    return redirect(reverse("manager:rental_detail", args=[rental_id]) + _notice_back_query(notice, notice_next))
+
+
 def rental_detail(request, rental_id):
     """貸出1件の詳細（見るだけ）。返却済み・紛失の貸出も開ける。"""
     rental = get_object_or_404(
@@ -647,8 +679,19 @@ def rental_detail(request, rental_id):
     else:
         status, status_label = "ok", f"貸出中（あと{days_left}日）"
 
+    # 通知詳細から開いたときは「通知詳細に戻る」を出す
+    from_notice, notice_next = _from_notice(request, rental.pk)
+    notice_back_url = ""
+    if from_notice:
+        notice_back_url = reverse("manager:notice_detail", args=[from_notice.pk])
+        if notice_next:
+            notice_back_url += "?" + urlencode({"next": notice_next})
+
     return render(request, "manager/rental_detail.html", {
         "rental": rental,
+        "from_notice": from_notice,
+        "notice_next": notice_next,
+        "notice_back_url": notice_back_url,
         "book": rental.book,
         "student": rental.student,
         "status": status,
@@ -692,7 +735,7 @@ def _notice_presets(rental, today):
 def rental_send_notice(request, rental_id):
     """管理者が書いた本文を、借りている生徒に Slack の DM で送り、送信履歴（Notice）に残す。"""
     rental = get_object_or_404(Rental.objects.select_related("student", "book"), pk=rental_id)
-    back = redirect("manager:rental_detail", rental_id=rental_id)
+    back = _back_to_rental(request, rental_id)
 
     text = request.POST.get("text", "").strip()
     if not text:
@@ -753,19 +796,22 @@ def _get_rental_reason(request, rental_id):
     return reason
 
 
+FORCE_RETURN_NOTICE_NAME = "強制返却"  # 通知種別の名前（library/migrations/0011 で作る）
+
+
 @admin_required
 @require_POST
 def rental_force_return(request, rental_id):
     """管理者による強制返却。返却日を今日にして、理由と処理した管理者を記録する。"""
     reason = _get_rental_reason(request, rental_id)
     if reason is None:
-        return redirect("manager:rental_detail", rental_id=rental_id)
+        return _back_to_rental(request, rental_id)
 
     with transaction.atomic():
         rental = get_object_or_404(Rental.objects.select_for_update(), pk=rental_id)
         if not rental.is_lending:
             messages.error(request, "この貸出はすでに返却済みか紛失になっています。")
-            return redirect("manager:rental_detail", rental_id=rental_id)
+            return _back_to_rental(request, rental_id)
 
         # 貸出日より前の日付は入れられない（日付を後から直したデータなど）ので、そのときは貸出日にする
         rental.return_date = max(timezone.localdate(), rental.checkout_date)
@@ -774,8 +820,15 @@ def rental_force_return(request, rental_id):
         rental.admin_processed_at = timezone.now()
         rental.save(update_fields=["return_date", "admin_reason", "admin_user", "admin_processed_at"])
 
+        # 通知一覧に、普通の「返却」とは別の「強制返却」として出す
+        notice_class = NoticeClass.objects.filter(name=FORCE_RETURN_NOTICE_NAME).first()
+        if notice_class:
+            AdminNotice.objects.get_or_create(
+                notice_class=notice_class, rental=rental, defaults={"student_id": rental.student_id}
+            )
+
     messages.success(request, "強制返却しました。")
-    return redirect("manager:rental_detail", rental_id=rental_id)
+    return _back_to_rental(request, rental_id)
 
 
 @admin_required
@@ -784,13 +837,13 @@ def rental_mark_lost(request, rental_id):
     """紛失にする。その本の冊数を1冊減らし、理由と処理した管理者を記録する。"""
     reason = _get_rental_reason(request, rental_id)
     if reason is None:
-        return redirect("manager:rental_detail", rental_id=rental_id)
+        return _back_to_rental(request, rental_id)
 
     with transaction.atomic():
         rental = get_object_or_404(Rental.objects.select_for_update(), pk=rental_id)
         if not rental.is_lending:
             messages.error(request, "この貸出はすでに返却済みか紛失になっています。")
-            return redirect("manager:rental_detail", rental_id=rental_id)
+            return _back_to_rental(request, rental_id)
 
         rental.is_lost = True
         rental.admin_reason = reason
@@ -802,7 +855,7 @@ def rental_mark_lost(request, rental_id):
         Book.objects.filter(pk=rental.book_id, total_copies__gt=0).update(total_copies=F("total_copies") - 1)
 
     messages.success(request, "紛失にしました。蔵書の冊数を1冊減らしました。")
-    return redirect("manager:rental_detail", rental_id=rental_id)
+    return _back_to_rental(request, rental_id)
 
 
 REPORT_FILTERS = ("unseen", "seen")
@@ -870,6 +923,7 @@ def report_set_seen(request, report_id):
     return redirect("manager:report_detail", report_id=report_id)
 
 
+@admin_required
 def notice_list(request):
     qs = AdminNotice.objects.select_related("notice_class", "student", "rental__book")
 
@@ -944,6 +998,33 @@ def notice_list(request):
         "q_order": query(order="new" if order == "old" else "old"),
     })
 
+@admin_required
+def notice_detail(request, notice_id):
+    """通知の詳細。強制返却なら理由と処理した管理者もここで見せる（一覧には出さない）。開いたら既読にする。"""
+    notice = get_object_or_404(
+        AdminNotice.objects.select_related(
+            "notice_class", "student__department", "rental__book", "rental__admin_user"
+        ),
+        pk=notice_id,
+    )
+    if not notice.is_seen:
+        notice.is_seen = True
+        notice.save(update_fields=["is_seen"])
+
+    # 「一覧に戻る」で、絞り込みやページをそのまま戻す
+    back_url = request.GET.get("next", "")
+    if not back_url.startswith("/manager/notices/"):
+        back_url = reverse("manager:notice_list")
+
+    return render(request, "manager/notice_detail.html", {
+        "notice": notice,
+        "rental": notice.rental,
+        "is_force_return": notice.notice_class.name == FORCE_RETURN_NOTICE_NAME,
+        "back_url": back_url,
+    })
+
+
+@admin_required
 @require_POST
 def notice_mark_seen(request, notice_id):
     AdminNotice.objects.filter(pk=notice_id).update(is_seen=True)
