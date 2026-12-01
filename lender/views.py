@@ -62,6 +62,7 @@ def lender_logout(request):
 
 @lender_required
 def standby(request):
+    clear_selection(request)
     return render(request, "lender/await.html")
 
 def _max_books(mode):
@@ -73,6 +74,7 @@ def _max_books(mode):
 
 @lender_required
 def isbn_scan(request, mode):
+    clear_selection(request)
     return render(request, "lender/isbn_scan.html", {
         "mode": mode,
         "page_title": SCAN_TITLES[mode],
@@ -87,11 +89,9 @@ def qr_scan(request, mode):
 def finish(request):
     return render(request, "lender/finish.html", {"mode": request.GET.get("mode")})
 
-@require_POST
-@lender_required
-def cancel(request):
-    # TODO: セッションの取引情報を破棄する
-    return redirect("lender:standby")
+def clear_selection(request):
+    for mode in ("loan", "return"):
+        request.session.pop(f"selected_books_{mode}", None)
 
 
 def _isbn13_ok(isbn13):
