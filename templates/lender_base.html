@@ -4,114 +4,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}yomyom{% endblock %}</title>
+  <title>{% block title %}yom yom{% endblock %}</title>
   <link rel="stylesheet"
       href="{% static 'vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css' %}">
   {% block extra_head %}{% endblock %}
   {% bootstrap_css %}
-  <style>
-    .app-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      height: 60px;
-      padding: 0 4rem;
-      background: linear-gradient(90deg, #2563eb, #1d4ed8);
-      color: #fff;
-      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
-    }
-    .app-header__title {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-size: 1.4rem;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-decoration: none;
-      color: #fff;
-    }
-    .app-header__logout-btn {
-      text-decoration: none;
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      height: 38px;
-      padding: 0 1rem;
-      border: 1px solid rgba(255, 255, 255, 0.7);
-      border-radius: 8px;
-      background: transparent;
-      color: #fff;
-      font-size: 0.95rem;
-      font-weight: 500;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s;
-    }
-
-    .app-header__logout-btn:hover {
-      background: #fff;
-      color: #1d4ed8;
-    }
-
-    /* ロゴの長押し中に、文字の選択や長押しメニューが出ないように */
-    #app-logo {
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-    }
-    
-    .app-steps {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .app-steps__item {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      color: rgba(255, 255, 255, 0.6);
-      white-space: nowrap;
-    }
-    .app-steps__item + .app-steps__item::before {
-      content: "›";
-    }
-    .app-steps__num {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 1.8rem;
-      height: 1.8rem;
-      border: 1px solid rgba(255, 255, 255, 0.6);
-      border-radius: 50%;
-      font-size: 0.9rem;
-    }
-    .app-steps__item.is-done {
-      color: #fff;
-    }
-    .app-steps__item.is-done .app-steps__num {
-      background: rgba(255, 255, 255, 0.25);
-      border-color: transparent;
-    }
-    .app-steps__item.is-current {
-      color: #fff;
-      font-weight: 700;
-    }
-    .app-steps__item.is-current .app-steps__num {
-      background: #fff;
-      border-color: #fff;
-      color: #1d4ed8;
-    }
-  </style>
+  <link rel="stylesheet" href="{% static 'css/lender/lender_base.css' %}">
 </head>
 <body>
   <header class="app-header">
     <p class="app-header__title mt-3" id="app-logo">
       <i class="bi bi-book-half"></i>
-        yomyom
+        yom yom
     </p>
     {% with page=request.resolver_match.url_name %}
       {% if page == "isbn_scan" or page == "qr_scan" or page == "auth_submit" %}
