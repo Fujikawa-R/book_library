@@ -849,3 +849,29 @@ class MypageLoanLimitTests(TestCase):
         res = self.client.get(reverse("phone:mypage"))
         self.assertContains(res, "3 / 3冊")
         self.assertContains(res, "同時に借りられるのは3冊までです")
+
+
+@override_settings(DEBUG=True)
+class PageNotFoundInDebugTests(TestCase):
+    """DEBUG = True でも、HTML の 404 は自作の画面にする（JSON の 404 はそのまま）。"""
+
+    def test_unknown_url_shows_custom_page(self):
+        res = self.client.get("/no-such-page/")
+        self.assertEqual(res.status_code, 404)
+        self.assertContains(res, "ページが見つかりません", status_code=404)
+        self.assertContains(res, reverse("phone:login"), status_code=404)
+
+    def test_view_http404_shows_custom_page(self):
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        self.client.force_login(user)
+        res = self.client.get("/phone/books/9784000000999/")
+        self.assertContains(res, "ページが見つかりません", status_code=404)
+        self.assertContains(res, reverse("phone:mypage"), status_code=404)
+
+    def test_json_404_is_kept(self):
+        from django.http import JsonResponse
+        from config.middleware import ErrorPageMiddleware
+        from django.test import RequestFactory
+        mw = ErrorPageMiddleware(lambda r: JsonResponse({"error": "x"}, status=404))
+        res = mw(RequestFactory().get("/lender/x/"))
+        self.assertEqual(res["Content-Type"], "application/json")

@@ -19,12 +19,14 @@ def _home_for(request):
 
 
 def page_not_found(request, exception):
-    """404（ページが見つからない）。DEBUG = False のときに使われる（DEBUG = True の間は Django のデバッグ画面）。"""
+    """404（ページが見つからない）。DEBUG = False のときは handler404 から、True のときは config/middleware.py から使われる。"""
     home_url, home_label = _home_for(request)
-    return render(request, "404.html", {
+    response = render(request, "404.html", {
         "home_url": home_url,
         "home_label": home_label,
     }, status=404)
+    response.is_error_page = True  # config/middleware.py で二重に差し替えないための印
+    return response
 
 
 def permission_denied(request, exception):

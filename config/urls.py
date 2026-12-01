@@ -28,7 +28,7 @@ urlpatterns = [
     path("", RedirectView.as_view(pattern_name="phone:login"), name="index"),
 ]
 
-# ページが見つからないとき（DEBUG = False のときだけ使われる）
+# ページが見つからないとき（DEBUG = True の間は config/middleware.py が同じ画面を出す）
 handler404 = "config.views.page_not_found"
 # 権限がないとき（DEBUG に関係なく使われる）
 handler403 = "config.views.permission_denied"
