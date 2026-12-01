@@ -12,7 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 
-from decouple import config
+from decouple import Csv, config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -29,9 +29,14 @@ from decouple import config  # noqa: E402
 SECRET_KEY = config("SECRET_KEY", default="") or "django-insecure-dev-only-do-not-use-in-production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# .env の DEBUG で切り替える（書かなければ開発用の True）。
+# False にすると、エラー時に Django のデバッグ画面ではなく自作の画面（templates/404.html）が出る。
+# このとき runserver は CSS などの静的ファイルを配らなくなるので、手元で試すときは
+# 「python manage.py runserver --insecure」で起動する
+DEBUG = config("DEBUG", default=True, cast=bool)
 
-ALLOWED_HOSTS = []
+# 開けるホスト名（カンマ区切り）。DEBUG = False のときは、ここにないホストからのアクセスは 400 になる
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1,[::1]", cast=Csv())
 
 
 # Application definition

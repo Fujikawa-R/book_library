@@ -769,3 +769,50 @@ class ForceReturnAdminNoticeTests(TestCase):
         self.assertNotContains(res, "通知詳細に戻る")
         res = self.client.get(rental_url, {"notice": notice.pk, "notice_next": "https://evil.example/"})
         self.assertNotContains(res, "evil.example")
+
+
+@override_settings(DEBUG=False)
+class PageNotFoundTests(TestCase):
+    """404 は自作の画面を出し、「戻る」先をアカウントに合わせる。"""
+
+    def _get(self, path):
+        res = self.client.get(path)
+        self.assertEqual(res.status_code, 404)
+        self.assertTemplateUsed(res, "404.html")
+        return res
+
+    def test_anonymous_goes_to_login(self):
+        res = self._get("/no-such-page/")
+        self.assertContains(res, "ページが見つかりません", status_code=404)
+        self.assertContains(res, reverse("phone:login"), status_code=404)
+
+    def test_student_goes_to_mypage(self):
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        self.client.force_login(user)
+        res = self._get("/phone/books/9784000000999/")  # ない本（ビューの Http404）
+        self.assertContains(res, reverse("phone:mypage"), status_code=404)
+
+    def test_admin_in_manager_goes_to_manager(self):
+        admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        res = self._get("/manager/rentals/999999/")
+        self.assertContains(res, reverse("manager:rental_list"), status_code=404)
+
+    def test_lender_goes_to_standby(self):
+        lender = User.objects.create_user("lender@example.com", "pass", role=User.Role.LENDER)
+        self.client.force_login(lender)
+        res = self._get("/lender/no-such-page/")
+        self.assertContains(res, reverse("lender:standby"), status_code=404)
+
+
+class PermissionDeniedTests(TestCase):
+    """403 は DEBUG に関係なく自作の画面を出す。"""
+
+    def test_student_opening_manager(self):
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        self.client.force_login(user)
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertEqual(res.status_code, 403)
+        self.assertTemplateUsed(res, "403.html")
+        self.assertContains(res, "このページは開けません", status_code=403)
+        self.assertContains(res, reverse("phone:mypage"), status_code=403)
