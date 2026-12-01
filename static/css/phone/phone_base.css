@@ -45,6 +45,10 @@ main {
     height: calc(76px + env(safe-area-inset-bottom));
 
     z-index: 1000;
+
+    /* マイページなど Bootstrap を読み込む画面でも同じ文字・幅になるよう、フォントを固定する */
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    line-height: normal;
 }
 
 /* メニューボタン */
