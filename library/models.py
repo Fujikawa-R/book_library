@@ -315,6 +315,7 @@ class NoticeClass(models.Model):
         RETURN = "return", "返却"
         LONG_LOAN = "long_loan", "4か月貸出中"
         GRADUATING_SOON = "graduating_soon", "卒業間近"
+        FORCE_RETURN = "force_return", "強制返却"  # 管理者が manager で強制返却したとき
 
     class Target(models.TextChoices):
         """定期通知（NoticeDate の日に送る通知）の送り先。"""

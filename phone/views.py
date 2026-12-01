@@ -18,7 +18,7 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from accounts.models import User
-from library.models import Book, BookTag, Rental, Report, ReportClass, Review, Tag
+from library.models import Book, BookTag, Rental, Report, ReportClass, Review, SiteSetting, Tag
 from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
 from library import notices, slack
@@ -87,10 +87,16 @@ def mypage(request):
         else:
             rental.level = ""
 
+    # 同時に借りられる冊数（manager のシステム設定）と、あと何冊借りられるか
+    max_loans = SiteSetting.load().max_loans
+    loans_left = max(max_loans - len(current_rentals), 0)
+
     return render(request, "phone/mypage.html", {
         "student": student,
         "qr_svg": make_qr_svg(qr_data),
         "current_rentals": current_rentals,
+        "max_loans": max_loans,
+        "loans_left": loans_left,
         "past_rentals": past_rentals,
     })
 

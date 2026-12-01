@@ -81,10 +81,20 @@
 
     <!-- 現在借りている本 -->
     <section class="mb-5">
-        <h2 class="section-title h5 fw-bold mb-3 d-flex align-items-center gap-2">
+        <h2 class="section-title h5 fw-bold mb-2 d-flex align-items-center gap-2">
             現在借りている本
-            <span class="badge rounded-pill text-bg-primary">{{ current_rentals|length }}</span>
+            <span class="badge rounded-pill text-bg-primary">{{ current_rentals|length }} / {{ max_loans }}冊</span>
         </h2>
+
+        <!-- 同時に借りられる冊数（システム設定で変わる） -->
+        <p class="loan-limit small mb-3 d-flex align-items-center gap-1 {% if loans_left %}text-body-secondary{% else %}text-danger-emphasis{% endif %}">
+            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+            {% if loans_left %}
+                同時に{{ max_loans }}冊まで借りられます（あと{{ loans_left }}冊）
+            {% else %}
+                同時に借りられるのは{{ max_loans }}冊までです。返却すると新しく借りられます
+            {% endif %}
+        </p>
 
         {% for rental in current_rentals %}
             <a href="{% url 'phone:book_detail' rental.book.isbn %}" class="text-reset text-decoration-none">

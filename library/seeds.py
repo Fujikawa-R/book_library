@@ -63,6 +63,8 @@ NOTICE_CLASSES = [
     {"code": "return", "name": "返却", "text": "本が返却されました。"},
     {"code": "long_loan", "name": "4か月貸出中", "text": "本が4か月間借りられています。"},
     {"code": "graduating_soon", "name": "卒業間近", "text": "卒業が近い生徒が本を借りています。"},
+    # マイグレーション 0011_seed_force_return_notice_class で code なしで作られた行にもコードを付ける
+    {"code": "force_return", "name": "強制返却", "text": "管理者が本を強制返却しました。"},
 ]
 
 # 種別ごとの初期の通知期間（NoticeDate）。卒業前通知は 2/1 から 3/31 まで毎日
