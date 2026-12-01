@@ -934,7 +934,8 @@ def notice_list(request):
     date_to = request.GET.get("to", "").strip()
 
     if only_rental:
-        qs = qs.filter(notice_class__name__contains="貸出")
+        # 以前は名前に「貸出」を含む種別で絞っていた（貸出・4か月貸出中）。名前を変えても同じになるようコードで絞る
+        qs = qs.filter(notice_class__code__in=[NoticeClass.Code.LEND, NoticeClass.Code.LONG_LOAN])
     if only_unread:
         qs = qs.filter(is_seen=False)
     # 日付は YYYY-MM-DD の形だけ受け付ける（不正な値は無視）
@@ -1047,7 +1048,7 @@ def regular_notice_list(request):
     """通知種別（NoticeClass）の一覧。定期通知の送り先と通知日もまとめて表示する。"""
     only_regular = request.GET.get("filter") == "regular"
 
-    notice_classes = NoticeClass.objects.prefetch_related("dates").order_by(
+    notice_classes = NoticeClass.objects.for_students().prefetch_related("dates").order_by(
         F("target").asc(nulls_last=True), "pk"
     )
     if only_regular:
@@ -1106,7 +1107,7 @@ def regular_notice_add(request):
 @admin_required
 def regular_notice_detail(request, class_id):
     """通知種別（NoticeClass）と、その通知日（NoticeDate）をまとめて編集する。"""
-    notice_class = get_object_or_404(NoticeClass, pk=class_id)
+    notice_class = get_object_or_404(NoticeClass.objects.for_students(), pk=class_id)
     date_qs = notice_class.dates.order_by("notice_month", "notice_day")
 
     if request.method == "POST":
@@ -1134,7 +1135,34 @@ def regular_notice_detail(request, class_id):
         "notice_class": notice_class,
         "form": form,
         "formset": formset,
+        # 削除ボタンを出すかの判定用（削除できるのは code が空で、送信履歴もない種別だけ）
+        "has_history": notice_class.notices.exists() or notice_class.admin_notices.exists(),
     })
+
+
+@admin_required
+@require_POST
+def regular_notice_delete(request, class_id):
+    """管理者が画面から追加した通知種別（code が空）だけを削除する。通知日も一緒に消える。"""
+    notice_class = get_object_or_404(NoticeClass.objects.for_students(), pk=class_id)
+    detail_url = redirect("manager:regular_notice_detail", class_id=notice_class.pk)
+
+    if notice_class.code:
+        messages.error(request, f"「{notice_class.name}」はシステムが使う通知種別のため削除できません。")
+        return detail_url
+    # 送信履歴（Notice / AdminNotice）は PROTECT なので、履歴が残っている種別は消せない
+    if notice_class.notices.exists() or notice_class.admin_notices.exists():
+        messages.error(
+            request,
+            f"「{notice_class.name}」は送信履歴があるため削除できません。"
+            "送信を止めたい場合は、送り先を「定期通知にしない」にしてください。",
+        )
+        return detail_url
+
+    name = notice_class.name
+    notice_class.delete()
+    messages.success(request, f"通知種別「{name}」を削除しました。")
+    return redirect("manager:regular_notice_list")
 
 
 @admin_required

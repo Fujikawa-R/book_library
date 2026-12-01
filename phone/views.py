@@ -21,7 +21,7 @@ from accounts.models import User
 from library.models import Book, BookTag, Rental, Report, ReportClass, Review, Tag
 from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
-from library import slack
+from library import notices, slack
 from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
 from lender.views import normalize_isbn
 
@@ -572,7 +572,7 @@ def signup(request):
                     role = User.Role.STUDENT
                 )
 
-                Student.objects.create(
+                student = Student.objects.create(
                     user = user,
                     student_no = student_id,
                     student_name = student_name,
@@ -580,6 +580,10 @@ def signup(request):
                     enrollment_year = year,
                     slack_id = slack_id,
                 )
+
+            # 登録できたことを Slack で知らせる（送れなくても登録はそのまま進める）
+            base_url = settings.SITE_URL or request.build_absolute_uri("/").rstrip("/")
+            notices.send_welcome(student, base_url)
 
             login(request,user)
             return redirect("phone:mypage")

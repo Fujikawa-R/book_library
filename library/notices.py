@@ -7,6 +7,7 @@
                       管理画面で種別と通知日を追加すれば、コードを変えずに増やせる。
                       「卒業前の返却」（送り先=今年度卒業する生徒、2/1〜3/31 毎日）もこの仕組みで送る。
     4. 評価のお願い : 貸借PCで返却した直後に、send_review_requests() で1冊ごとに送る（毎日の実行では送らない）
+    5. アカウント登録: 生徒がアカウントを作った直後に、send_welcome() で送る（毎日の実行では送らない）
 
 送信に失敗した通知は is_success=False で記録し、次回の実行で再送する（評価のお願いは再送しない）。
 """
@@ -32,6 +33,7 @@ DUE_SOON = NoticeClass.Code.DUE_SOON
 OVERDUE = NoticeClass.Code.OVERDUE
 GRADUATION = NoticeClass.Code.GRADUATION
 REVIEW_REQUEST = NoticeClass.Code.REVIEW_REQUEST
+WELCOME = NoticeClass.Code.WELCOME
 
 
 @dataclass
@@ -171,7 +173,10 @@ def find_scheduled(today):
     戻り値: [(通知種別, {生徒: [貸出, ...]}), ...]
     """
     results = []
-    notice_classes = NoticeClass.objects.filter(target__isnull=False).prefetch_related("dates").order_by("id")
+    # 管理者向けの種別は、DB を直接書き換えて送り先が入っていても生徒には送らない
+    notice_classes = (
+        NoticeClass.objects.for_students().filter(target__isnull=False).prefetch_related("dates").order_by("id")
+    )
     for notice_class in notice_classes:
         if not is_notice_day(notice_class, today):
             continue
@@ -262,3 +267,27 @@ def send_review_requests(rental_ids, base_url):
             success = False
         Notice.objects.create(student=student, notice_class=notice_class, rental=rental, is_success=success)
     return sent
+
+
+def send_welcome(student, base_url):
+    """アカウントを作った生徒に「アカウント登録」の通知を Slack の DM で送る。送れたら True。
+
+    base_url は生徒のスマホから開けるサイトの先頭（例: https://yomyom.example.com）。
+    Bot Token 未設定・Slack ID 未登録・送信失敗のときは送らずに False を返す（登録は止めない）。
+    Notice は貸出に結びつく送信履歴なので、この通知は記録しない。
+    """
+    if not slack.is_configured() or not student.slack_id:
+        return False
+    notice_class = NoticeClass.objects.filter(code=WELCOME).first()
+    if notice_class is None:
+        logger.warning("通知種別 code=%r がありません。migrate を実行してください。", WELCOME)
+        return False
+
+    url = base_url.rstrip("/") + reverse("phone:mypage")
+    text = _render(notice_class, name=student.student_name, url=url)
+    try:
+        slack.send_dm(student.slack_id, text)
+    except slack.SlackError:
+        logger.exception("アカウント登録の通知の送信に失敗しました: %s", student.slack_id)
+        return False
+    return True

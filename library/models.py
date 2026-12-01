@@ -288,8 +288,19 @@ class Report(models.Model):
 # 通知
 # ---------------------------------------------------------------------------
 
+class NoticeClassQuerySet(models.QuerySet):
+    def for_students(self):
+        """生徒向けの Slack 通知の種別だけにする（管理者向けのアプリ内通知の種別を除く）。"""
+        # code が空（管理者が画面から追加した種別）は残る
+        return self.exclude(code__in=NoticeClass.ADMIN_CODES)
+
+
 class NoticeClass(models.Model):
-    """通知の種別と通知文のテンプレート（マスタ）。"""
+    """通知の種別と通知文のテンプレート（マスタ）。
+
+    生徒向けの Slack 通知（Notice）と、管理者向けのアプリ内通知（AdminNotice）の種別が同じ表に入っている。
+    管理者向けの種別は ADMIN_CODES のコードを持ち、定期通知（送り先・通知日）にはできない。
+    """
 
     class Code(models.TextChoices):
         """プログラムから種別を探すための固定コード。name は画面表示用なので自由に変えてよい。"""
@@ -298,6 +309,12 @@ class NoticeClass(models.Model):
         GRADUATION = "graduation", "卒業前の返却"
         MANUAL = "manual", "個別通知"  # 管理者が貸出詳細から本文を書いて送る通知
         REVIEW_REQUEST = "review_request", "評価のお願い"  # 貸借PCで返却した直後に送る通知
+        WELCOME = "welcome", "アカウント登録"  # 生徒がアカウントを作った直後に送る通知
+        # ここから下は管理者向けのアプリ内通知（AdminNotice）の種別
+        LEND = "lend", "貸出"
+        RETURN = "return", "返却"
+        LONG_LOAN = "long_loan", "4か月貸出中"
+        GRADUATING_SOON = "graduating_soon", "卒業間近"
 
     class Target(models.TextChoices):
         """定期通知（NoticeDate の日に送る通知）の送り先。"""
@@ -306,14 +323,28 @@ class NoticeClass(models.Model):
 
     code = models.CharField(
         "コード", max_length=30, choices=Code.choices, unique=True, null=True, blank=True
-    )  # プログラムが使わない種別は空でよい
+    )  # 空なのは管理者が画面から追加した種別だけ（削除できるのもこれだけ）
     name = models.CharField("通知種別", max_length=50)
     text = models.TextField("通知文")
     # 送り先を入れると、NoticeDate の日に定期通知として送る。空なら定期通知にしない（期限前・期限超過など）
     target = models.CharField("定期通知の送り先", max_length=20, choices=Target.choices, null=True, blank=True)
 
+    # 管理者向けのアプリ内通知（AdminNotice）の種別。定期通知管理の画面には出さない
+    ADMIN_CODES = frozenset({Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON})
+
+    objects = NoticeClassQuerySet.as_manager()
+
     def __str__(self):
         return self.name
+
+    @property
+    def is_admin_notice(self):
+        return self.code in self.ADMIN_CODES
+
+    def clean(self):
+        # 送り先を入れると生徒に Slack で送られてしまうので、管理者向けの種別には入れさせない
+        if self.target and self.is_admin_notice:
+            raise ValidationError({"target": "管理者向けの通知種別は定期通知にできません。"})
 
 
 class NoticeDate(models.Model):
