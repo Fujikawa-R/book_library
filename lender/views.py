@@ -128,7 +128,7 @@ def book_info(request, isbn):
     if request.GET.get("mode") == "loan":
         if book.is_suspended or book.total_copies == 0:
             return JsonResponse({"error": "この本は貸出停止中です"}, status=409)
-        lent = Rental.objects.filter(book=book, return_date__isnull=True).count()
+        lent = Rental.objects.filter(book=book, return_date__isnull=True, is_lost=False).count()
         if lent >= book.total_copies:
             return JsonResponse({"error": "この本は現在貸出中です"}, status=409)
     
@@ -189,7 +189,7 @@ def _auth_by_password(request):
 def _auth_by_qr(raw):
     """'20261113:トークン' を検証して Student を返す。不正なら None"""
     # リーダーとPCのキー配列が違うと ':' が '+' になることがあるため、'+' も区切りとして扱う
-    date_part, _, token = raw.strip().replace("+", ":").partition(":")
+    date_part, _, token = raw.strip().replace("+", ":").replace("=", "_").partition(":")
     if not token:
         return None
     qr = TransactionQR.objects.select_related("student__user").filter(token=token).first()
