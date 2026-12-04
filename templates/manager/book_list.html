@@ -23,6 +23,10 @@
         text-decoration: underline;
     }
 
+    .book-stock .badge {
+        font-weight: 500;
+    }
+
     .book-date {
         font-size: 0.85rem;
         color: var(--bs-secondary-color);
@@ -85,9 +89,18 @@
                         <a href="{% url 'manager:book_detail' book.isbn %}" class="book-title fs-5 stretched-link">{{ book.title }}</a>
                         <div class="small text-body-secondary">
                             {% if book.author %}{{ book.author }}{% else %}著者未登録{% endif %}
-                            <span class="ms-2">貸出可能 {{ book.available }} / {{ book.total_copies }}</span>
+                        </div>
+                        {# 冊数：全部で何冊あって、何冊貸出中で、あと何冊貸せるか #}
+                        <div class="book-stock d-flex flex-wrap gap-1 mt-1">
+                            <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">全{{ book.total_copies }}冊</span>
+                            <span class="badge rounded-pill {% if book.lending %}bg-primary-subtle text-primary-emphasis{% else %}bg-light text-body-secondary border{% endif %}">貸出中 {{ book.lending }}冊</span>
+                            {% if book.available > 0 %}
+                                <span class="badge rounded-pill bg-success-subtle text-success-emphasis">貸出可能 {{ book.available }}冊</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-danger-subtle text-danger-emphasis">貸出可能 0冊</span>
+                            {% endif %}
                             {% if book.is_suspended %}
-                                <span class="badge text-bg-secondary ms-1">貸出停止</span>
+                                <span class="badge rounded-pill text-bg-secondary">貸出停止</span>
                             {% endif %}
                         </div>
                     </div>
