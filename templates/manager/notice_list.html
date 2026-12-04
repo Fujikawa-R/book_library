@@ -18,15 +18,17 @@
   }
   .legend { background: #fff; }
   .legend .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
-  .notice-main { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-    .notice-title { display: inline-block;max-width: 100%;vertical-align: bottom;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;
-  }
+    .notice-main { flex: 1 1 14rem; min-width: 0; max-width: 100%; overflow: hidden; }
+    .notice-title { display: inline-block; max-width: 28rem; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
   
   .notice-title, .notice-title:hover { color: inherit; text-decoration: none; }
   /* 欄全体が詳細へのリンクなので、生徒名と「既読にする」はその上に出して押せるようにする */
   .student-link, .seen-form { position: relative; z-index: 2; }
   .notice-row:has(.stretched-link) { cursor: pointer; }
   .notice-row.is-force-return { border-left: 4px solid var(--bs-danger); }
+  .overdue-row { border-left: 4px solid var(--bs-danger); }
+  .overdue-list { max-height: 12rem; overflow-y: auto; }
   .notice-side { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
   .student-link {
     color: var(--bs-secondary-color);
@@ -87,23 +89,8 @@
     {% endif %}
   </form>
 
-  {# 期限切れ #}
-  {% if overdue_rentals %}
-  <div class="alert alert-danger py-2 mb-3">
-    <div class="fw-bold mb-1">
-      <i class="bi bi-exclamation-circle-fill"></i>
-      期限切れの貸出が {{ overdue_rentals|length }} 件あります
-    </div>
-    <ul class="mb-0 small">
-      {% for r in overdue_rentals %}
-      <li>
-        「{{ r.book.title }}」{{ r.student.student_name }}
-        （返却期限 {{ r.due_date|date:"Y/n/j" }}）
-      </li>
-      {% endfor %}
     </ul>
   </div>
-  {% endif %}
 
   {# 凡例 #}
   <div class="legend d-inline-flex align-items-center gap-4 rounded px-3 py-2 mb-2 small">
@@ -123,6 +110,25 @@
     </div>
 
     <div class="d-grid gap-2">
+            {% if overdue_rentals %}
+      <div class="notice-row overdue-row d-block px-3 py-3 rounded">
+        <div class="fw-bold mb-1">
+          <span class="badge text-bg-danger"><i class="bi bi-exclamation-circle-fill me-1"></i>期限切れ</span>
+          返却期限を過ぎた貸出が {{ overdue_rentals|length }} 件あります
+        </div>
+        <ul class="mb-0 small overdue-list">
+          {% for r in overdue_rentals %}
+                    <li>
+            「{{ r.book.title }}」
+            <a href="{% url 'manager:user_detail' user_id=r.student.user_id %}"
+               class="student-link"
+               title="{{ r.student.student_name }}の詳細を見る"><i class="bi bi-person"></i>{{ r.student.student_name }}</a>
+            （返却期限 {{ r.due_date|date:"Y/n/j" }}）
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       {% for n in page_obj %}
       <div class="notice-row position-relative d-flex align-items-center gap-3 px-3 py-3 rounded{% if n.notice_class.code == "force_return" %} is-force-return{% endif %}">
         {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
