@@ -710,6 +710,13 @@
     font-size: 12px;
     font-weight: 700;
 }
+.book-isbn {
+    margin: .5rem 0 0;
+    text-align: left;
+    font-size: .85rem;
+    color: #888;
+    overflow-wrap: anywhere;
+}
 
 /* =========================
    PCレイアウト（768px以上）
