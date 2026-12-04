@@ -23,7 +23,7 @@
 
   
   .notice-title, .notice-title:hover { color: inherit; text-decoration: none; }
-  /* 欄全体が詳細へのリンクなので、生徒名と「既読にする」はその上に出して押せるようにする */
+  /* 欄全体が貸出の詳細へのリンクなので、生徒名と「既読にする」はその上に出して押せるようにする */
   .student-link, .seen-form { position: relative; z-index: 2; }
   .notice-row:has(.stretched-link) { cursor: pointer; }
   .notice-row.is-force-return { border-left: 4px solid var(--bs-danger); }
@@ -137,8 +137,8 @@
           {% else %}
           <span class="fw-bold">{{ n.notice_class.name }}</span>
           {% endif %}
-          {# 欄のどこを押しても詳細へ（stretched-link で欄全体をリンクにする）。詳細を開くと既読になる #}
-          <a href="{% url 'manager:notice_detail' n.pk %}?next={{ request.get_full_path|urlencode }}"
+          {# 欄のどこを押しても貸出の詳細へ（stretched-link で欄全体をリンクにする） #}
+          <a href="{% url 'manager:rental_detail' rental_id=n.rental.pk %}?next={{ request.get_full_path|urlencode }}"
              class="notice-title stretched-link" title="{{ n.rental.book.title }}">「{{ n.rental.book.title }}」</a>
           <a href="{% url 'manager:user_detail' user_id=n.student.user_id %}"
              class="small student-link"
@@ -167,20 +167,46 @@
 </main>
 
 <script>
+  // 通知の行を既読表示に切り替える
+  function showAsSeen(row) {
+    var dot = row.querySelector('.unread-dot');
+    if (dot) { dot.className = 'read-dot'; dot.setAttribute('aria-label', '既読'); }
+    var form = row.querySelector('.seen-form');
+    if (form) { form.remove(); }
+  }
+
+  // 既読をサーバーに送る
+  function postSeen(form, options) {
+    return fetch(form.action, Object.assign({
+      method: 'POST',
+      body: new FormData(form),
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    }, options));
+  }
+
+  // 「既読にする」ボタン
   document.querySelectorAll('.seen-form').forEach(function (form) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-      }).then(function (res) {
+      var row = form.closest('.notice-row');
+      postSeen(form).then(function (res) {
         if (!res.ok) { form.submit(); return; }
-        var row = form.closest('.notice-row');
-        var dot = row.querySelector('.unread-dot');
-        if (dot) { dot.className = 'read-dot'; dot.setAttribute('aria-label', '既読'); }
-        form.remove();
+        showAsSeen(row);
       }).catch(function () { form.submit(); });
+    });
+  });
+
+  // 行を押して貸出の詳細へ移動するときも既読にする
+  document.querySelectorAll('.notice-title').forEach(function (link) {
+    link.addEventListener('click', function () {
+      var row = link.closest('.notice-row');
+      var form = row.querySelector('.seen-form');
+      if (!form) return;  // 既読なら何もしない
+
+      // keepalive: ページを移動しても送信を中断しない
+      postSeen(form, { keepalive: true }).then(function (res) {
+        if (res.ok) { showAsSeen(row); }
+      });
     });
   });
 </script>
