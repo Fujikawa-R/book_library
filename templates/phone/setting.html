@@ -4,7 +4,7 @@
 {% block title %}設定{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -46,6 +46,8 @@
             <!-- 名前 -->
             <div class="form-group">
                 <label for="student_name">名前</label>
+                <!-- 閲覧中は文字だけで見せる（入力欄は「変更」を押したときだけ出す） -->
+                <p class="setting-value">{{ student.student_name }}</p>
                 <input type="text" id="student_name" name="student_name" value="{{ student.student_name }}"
                     autocomplete="name" maxlength="50" readonly required>
             </div>
@@ -54,6 +56,7 @@
             <!-- メールアドレス -->
             <div class="form-group">
                 <label for="email">メールアドレス</label>
+                <p class="setting-value">{{ request.user.email }}</p>
                 <input type="email" id="email" name="email" value="{{ request.user.email }}"
                     autocomplete="email" readonly required>
             </div>
@@ -127,6 +130,7 @@
             <!-- 学科 -->
             <div class="form-group">
                 <label for="department">学科</label>
+                <p class="setting-value">{{ student.department|default:"未設定" }}</p>
 
                 <select id="department" name="department" disabled>
                     {% for department in departments %}
