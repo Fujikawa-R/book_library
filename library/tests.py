@@ -875,3 +875,58 @@ class PageNotFoundInDebugTests(TestCase):
         mw = ErrorPageMiddleware(lambda r: JsonResponse({"error": "x"}, status=404))
         res = mw(RequestFactory().get("/lender/x/"))
         self.assertEqual(res["Content-Type"], "application/json")
+
+
+class ManagerBookDetailBorrowersTests(TestCase):
+    """manager の図書詳細に、今その本を借りている生徒の一覧を出す。"""
+
+    def setUp(self):
+        self.dept = Department.objects.create(name="情報システム科", course_years=2)
+        self.book = Book.objects.create(title="Django入門", isbn="9784000000001", total_copies=3)
+        admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+
+    def _student(self, no, name):
+        user = User.objects.create_user(email=f"s{no}@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        return Student.objects.create(user=user, student_no=no, student_name=name,
+                                      department=self.dept, enrollment_year=2025)
+
+    def test_lists_only_current_borrowers(self):
+        today = timezone.localdate()
+        lending = Rental.objects.create(student=self._student("4250001", "貸出中さん"), book=self.book,
+                                        due_date=today - timedelta(days=2))
+        Rental.objects.create(student=self._student("4250002", "返却済みさん"), book=self.book,
+                              checkout_date=today - timedelta(days=5), return_date=today)
+        Rental.objects.create(student=self._student("4250003", "紛失さん"), book=self.book, is_lost=True)
+
+        res = self.client.get(reverse("manager:book_detail", args=[self.book.isbn]))
+        self.assertContains(res, "貸出中さん")
+        self.assertContains(res, "2日超過")
+        self.assertContains(res, "1 / 3冊")
+        self.assertContains(res, reverse("manager:rental_detail", kwargs={"rental_id": lending.id}))
+        self.assertNotContains(res, "返却済みさん")
+        self.assertNotContains(res, "紛失さん")
+
+    def test_no_borrowers(self):
+        res = self.client.get(reverse("manager:book_detail", args=[self.book.isbn]))
+        self.assertContains(res, "今この本を借りている生徒はいません")
+
+
+class ManagerBookListStockTests(TestCase):
+    """manager の図書一覧に、全部の冊数・貸出中の冊数・貸出可能な冊数を出す。"""
+
+    def test_shows_counts(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                         department=dept, enrollment_year=2025)
+        book = Book.objects.create(title="Django入門", isbn="9784000000001", total_copies=3)
+        Rental.objects.create(student=student, book=book)
+        Rental.objects.create(student=student, book=book, is_lost=True)  # 紛失は貸出中に数えない
+        admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+
+        res = self.client.get(reverse("manager:book_list"))
+        self.assertContains(res, "全3冊")
+        self.assertContains(res, "貸出中 1冊")
+        self.assertContains(res, "貸出可能 2冊")

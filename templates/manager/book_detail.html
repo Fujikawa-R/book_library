@@ -5,6 +5,7 @@
 {% block style %}
 <style>
   .copies-group { max-width: 220px; }
+  .borrower-table tbody tr { cursor: pointer; }
   .tag-panel { background: #dcdcdc; }
   .tag-row { background: #fff; }
   .book-field[readonly],
@@ -81,6 +82,13 @@
         <input type="number" class="form-control book-field" id="id_total_copies"
                name="total_copies" value="{{ book.total_copies }}" min="0" required readonly>
         <span class="input-group-text">冊</span>
+      </div>
+      <div class="form-text">
+        {% if current_rentals %}
+        うち <a href="#current-rentals">{{ current_rentals|length }}冊が貸出中</a>
+        {% else %}
+        貸出中の本はありません
+        {% endif %}
       </div>
     </div>
 
@@ -204,6 +212,54 @@
       </div>
     </div>
   </form>
+
+  {# 今この本を借りている生徒。行を押すと貸出詳細へ #}
+  <section id="current-rentals" class="mt-5">
+    <h2 class="h6 mb-2 d-flex align-items-center gap-2">
+      貸出中の生徒
+      <span class="badge rounded-pill text-bg-primary">{{ current_rentals|length }} / {{ book.total_copies }}冊</span>
+    </h2>
+
+    {% if current_rentals %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle borrower-table mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">生徒</th>
+            <th scope="col">学籍番号</th>
+            <th scope="col" class="d-none d-md-table-cell">学科</th>
+            <th scope="col">貸出日</th>
+            <th scope="col">返却期限</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rental in current_rentals %}
+          <tr class="position-relative">
+            <td>
+              <a href="{% url 'manager:rental_detail' rental_id=rental.id %}"
+                 class="stretched-link text-reset fw-semibold text-decoration-none">{{ rental.student.student_name }}</a>
+            </td>
+            <td class="font-monospace">{{ rental.student.student_no }}</td>
+            <td class="d-none d-md-table-cell">{{ rental.student.department|default:"—" }}</td>
+            <td>{{ rental.checkout_date|date:"Y/n/j" }}</td>
+            <td class="text-nowrap">
+              {{ rental.due_date|date:"Y/n/j" }}
+              {% if rental.days_left < 0 %}
+              <span class="badge text-bg-danger ms-1">{{ rental.overdue_days }}日超過</span>
+              {% elif rental.days_left == 0 %}
+              <span class="badge text-bg-warning ms-1">今日まで</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-text">行を押すと貸出詳細を開きます。</div>
+    {% else %}
+    <div class="alert alert-light border mb-0">今この本を借りている生徒はいません。</div>
+    {% endif %}
+  </section>
 </main>
 
 <script>
