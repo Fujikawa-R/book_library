@@ -68,20 +68,58 @@ class RegularNoticeDetailTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(self.nc.dates.count(), 1)
 
-    def test_clear_target_with_dates_shows_one_error(self):
-        rows = [{"id": self.date.pk, "notice_month": 4, "notice_day": 1}]
-        res = self.client.post(self.url, self.post_data(rows, target=""))
-        self.assertContains(res, "通知日をすべて削除するか", count=1)
-        self.nc.refresh_from_db()
-        self.assertEqual(self.nc.target, NoticeClass.Target.LENDING)
+    def test_target_has_no_empty_choice(self):
+        res = self.client.get(self.url)
+        choices = [value for value, _ in res.context["form"].fields["target"].choices]
+        self.assertNotIn("", choices)
+        self.assertNotContains(res, "定期通知にしない</option>")
 
-    def test_clear_target_and_delete_dates(self):
+    def test_cannot_clear_target(self):
         rows = [{"id": self.date.pk, "notice_month": 4, "notice_day": 1, "DELETE": "on"}]
         res = self.client.post(self.url, self.post_data(rows, target=""))
+        self.assertEqual(res.status_code, 200)
+        self.nc.refresh_from_db()
+        self.assertEqual(self.nc.target, NoticeClass.Target.LENDING)
+        self.assertTrue(self.nc.dates.exists())
+
+    def test_delete_all_dates_keeps_target(self):
+        rows = [{"id": self.date.pk, "notice_month": 4, "notice_day": 1, "DELETE": "on"}]
+        res = self.client.post(self.url, self.post_data(rows))
         self.assertRedirects(res, self.url)
         self.nc.refresh_from_db()
-        self.assertIsNone(self.nc.target)
+        self.assertEqual(self.nc.target, NoticeClass.Target.LENDING)
         self.assertFalse(self.nc.dates.exists())
+
+
+class EventNoticeTargetLockTests(TestCase):
+    """日付が決まっていない通知（送り先が空）は、送り先を変えられない。"""
+
+    def setUp(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.nc = NoticeClass.objects.get(code=NoticeClass.Code.DUE_SOON)
+        self.url = reverse("manager:regular_notice_detail", args=[self.nc.pk])
+
+    post_data = RegularNoticeDetailTests.post_data
+
+    def test_get_shows_locked_target_without_dates(self):
+        res = self.client.get(self.url)
+        self.assertNotIn("target", res.context["form"].fields)
+        self.assertNotContains(res, 'name="target"')
+        self.assertNotContains(res, "通知日を追加")
+
+    def test_post_cannot_set_target(self):
+        res = self.client.post(self.url, self.post_data([], name="期限前", target=NoticeClass.Target.LENDING))
+        self.assertRedirects(res, self.url)
+        self.nc.refresh_from_db()
+        self.assertEqual(self.nc.name, "期限前")
+        self.assertIsNone(self.nc.target)
+
+    def test_scheduled_notice_target_is_editable(self):
+        graduation = NoticeClass.objects.get(code=NoticeClass.Code.GRADUATION)
+        res = self.client.get(reverse("manager:regular_notice_detail", args=[graduation.pk]))
+        self.assertIn("target", res.context["form"].fields)
+        self.assertContains(res, "通知日を追加")
 
 
 class RegularNoticeAddTests(TestCase):
@@ -406,6 +444,14 @@ class AdminNoticeClassSeparationTests(TestCase):
         NoticeClass.objects.create(name="追加した通知", text="本文")
         res = self.client.get(reverse("manager:regular_notice_list"))
         self.assertContains(res, "追加した通知")
+
+    def test_list_splits_scheduled_and_event(self):
+        NoticeClass.objects.create(name="追加した通知", text="本文")
+        res = self.client.get(reverse("manager:regular_notice_list"))
+        sections = {s["key"]: {row["notice_class"].name for row in s["rows"]} for s in res.context["sections"]}
+        self.assertIn("卒業前の返却", sections["scheduled"])
+        self.assertTrue({"返却期限前", "返却期限超過", "追加した通知"} <= sections["event"])
+        self.assertNotIn("卒業前の返却", sections["event"])
 
     def test_admin_class_detail_is_404(self):
         res = self.client.get(reverse("manager:regular_notice_detail", args=[self.lend.pk]))

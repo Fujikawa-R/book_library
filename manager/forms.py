@@ -85,6 +85,17 @@ class NoticeClassForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["target"].choices = [("", "定期通知にしない")] + list(NoticeClass.Target.choices)
+        # 日付が決まっていない通知（保存済みで送り先が空）は、送り先を変えさせないので項目ごと外す。
+        # フォームに項目がなければ、POST で値を送られても DB の値（空）のままになる
+        self.target_locked = bool(self.instance.pk) and not self.instance.target
+        if self.target_locked:
+            del self.fields["target"]
+        # 日付が決まっている通知（保存済みで送り先あり）は、「定期通知にしない」を選ばせない。
+        # 選べると日付が決まっていない通知になり、上のとおり二度と送り先を戻せなくなるため。
+        # 送信を止めたいときは通知日をすべて削除する（通知日がなければ送られない）
+        elif self.instance.pk:
+            self.fields["target"].choices = list(NoticeClass.Target.choices)
+            self.fields["target"].required = True
 
 
 def _small_number(placeholder, max_value):

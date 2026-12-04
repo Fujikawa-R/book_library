@@ -88,15 +88,21 @@
         </div>
       </div>
 
+      {% if not form.target_locked %}
       <div>
         <label for="{{ form.target.id_for_label }}" class="form-label">{{ form.target.label }}</label>
         {{ form.target }}
         {% for e in form.target.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         <div class="form-text">送り先を選ぶと、下の通知日に定期通知として送ります。</div>
       </div>
+      {% endif %}
     </section>
 
     {# ---- 通知日 ---- #}
+    {% if form.target_locked %}
+    {# 日付が決まっていない通知は通知日を使わないので欄を出さない（フォームセットの管理用の値だけ送る） #}
+    {{ formset.management_form }}
+    {% else %}
     <section class="nc-section" id="dates-section">
       <h2 class="nc-section-title"><i class="bi bi-calendar3"></i>通知日</h2>
 
@@ -127,6 +133,7 @@
         {% include "manager/_notice_date_row.html" with f=formset.empty_form %}
       </template>
     </section>
+    {% endif %}
 
     <div class="d-flex flex-wrap align-items-center gap-2">
       {% if not is_new and not notice_class.code %}
@@ -168,9 +175,12 @@
       });
     });
 
+    // 通知日の欄がない（日付が決まっていない通知）なら、ここから下は何もしない
+    var section = document.getElementById("dates-section");
+    if (!section) return;
+
     // 送り先が空のときは通知日の欄を薄くする
     var target = document.getElementById("{{ form.target.id_for_label }}");
-    var section = document.getElementById("dates-section");
     var note = section.querySelector(".date-disabled-note");
     function syncTarget() {
       var off = !target.value;

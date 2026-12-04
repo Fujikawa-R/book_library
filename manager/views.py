@@ -1053,26 +1053,36 @@ def _format_notice_date(d):
 
 @admin_required
 def regular_notice_list(request):
-    """通知種別（NoticeClass）の一覧。定期通知の送り先と通知日もまとめて表示する。"""
-    only_regular = request.GET.get("filter") == "regular"
+    """通知種別（NoticeClass）の一覧。日付で送る定期通知と、それ以外の通知に分けて表示する。"""
+    notice_classes = NoticeClass.objects.for_students().prefetch_related("dates").order_by("pk")
 
-    notice_classes = NoticeClass.objects.for_students().prefetch_related("dates").order_by(
-        F("target").asc(nulls_last=True), "pk"
-    )
-    if only_regular:
-        notice_classes = notice_classes.filter(target__isnull=False)
-
-    rows = []
+    # 送り先（target）が入っているものは NoticeDate の日に送る定期通知（卒業前の返却など）。
+    # 空のものは返却期限前・貸出PCでの返却直後など、日付ではなく出来事をきっかけに送る通知
+    scheduled_rows, event_rows = [], []
     for nc in notice_classes:
         dates = sorted(nc.dates.all(), key=lambda d: (d.notice_month, d.notice_day))
-        rows.append({
+        row = {
             "notice_class": nc,
             "dates": [_format_notice_date(d) for d in dates],
-        })
+        }
+        (scheduled_rows if nc.target else event_rows).append(row)
 
     return render(request, "manager/regular_notice_list.html", {
-        "rows": rows,
-        "only_regular": only_regular,
+        "rows": scheduled_rows + event_rows,
+        "sections": [
+            {
+                "key": "scheduled", "title": "日付が決まっている通知", "icon": "bi-calendar3",
+                "description": "設定した通知日に、送り先の生徒へまとめて送る定期通知です。",
+                "empty": "日付が決まっている通知はありません。",
+                "rows": scheduled_rows,
+            },
+            {
+                "key": "event", "title": "日付が決まっていない通知", "icon": "bi-lightning-charge",
+                "description": "返却期限が近づいたときや本を返却したときなど、出来事をきっかけに送る通知です。",
+                "empty": "日付が決まっていない通知はありません。",
+                "rows": event_rows,
+            },
+        ],
     })
 
 
@@ -1163,7 +1173,7 @@ def regular_notice_delete(request, class_id):
         messages.error(
             request,
             f"「{notice_class.name}」は送信履歴があるため削除できません。"
-            "送信を止めたい場合は、送り先を「定期通知にしない」にしてください。",
+            "定期通知の送信を止めたい場合は、通知日をすべて削除してください。",
         )
         return detail_url
 
