@@ -300,10 +300,21 @@ def book_detail(request, isbn):
  
         return redirect("manager:book_detail", isbn=book.isbn)
  
+    # 今この本を借りている生徒（返却も紛失もしていない貸出）。返却期限が近い順
+    today = timezone.localdate()
+    current_rentals = list(
+        book.rentals.filter(return_date__isnull=True, is_lost=False)
+        .select_related("student__department")
+        .order_by("due_date", "pk")
+    )
+    for rental in current_rentals:
+        rental.days_left = (rental.due_date - today).days
+        rental.overdue_days = -rental.days_left
+
     return render(
         request,
         "manager/book_detail.html",
-        {"book": book, "tags": _get_tags(book)},
+        {"book": book, "tags": _get_tags(book), "current_rentals": current_rentals},
     )
 
 

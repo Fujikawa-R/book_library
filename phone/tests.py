@@ -32,9 +32,25 @@ class SignupSlackTests(TestCase):
     @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
     def test_slack_id_saved(self, lookup):
         res = self.post()
-        self.assertRedirects(res, reverse("phone:mypage"), fetch_redirect_response=False)
+        self.assertRedirects(res, reverse("phone:login"), fetch_redirect_response=False)
         self.assertEqual(Student.objects.get(student_no="4250001").slack_id, "U123")
         lookup.assert_called_once_with("t.taro.sys25@morijyobi.ac.jp")
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_goes_to_login_without_logging_in(self, lookup):
+        """登録したら自動ではログインせず、ログイン画面で「登録が完了しました」を出す。"""
+        res = self.client.post(reverse("phone:signup"), {
+            "email": "t.taro.sys25@morijyobi.ac.jp",
+            "student_id": "4250001",
+            "student_name": "テスト太郎",
+            "department": str(self.department.id),
+            "admission_year": "2025",
+            "password1": "Very-Secret-pass123",
+            "password2": "Very-Secret-pass123",
+        }, follow=True)
+        self.assertRedirects(res, reverse("phone:login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertContains(res, "登録が完了しました")
 
     @mock.patch("phone.views.slack.get_slack_id_by_email", side_effect=slack.SlackUserNotFound)
     def test_slack_user_not_found(self, lookup):
@@ -251,7 +267,7 @@ class SignupWelcomeTests(TestCase):
     @mock.patch("library.slack.send_dm")
     def test_welcome_sent(self, send_dm, lookup):
         res = self.post()
-        self.assertRedirects(res, reverse("phone:mypage"), fetch_redirect_response=False)
+        self.assertRedirects(res, reverse("phone:login"), fetch_redirect_response=False)
         send_dm.assert_called_once()
         slack_id, text = send_dm.call_args.args
         self.assertEqual(slack_id, "U123")
@@ -261,7 +277,7 @@ class SignupWelcomeTests(TestCase):
     @mock.patch("library.slack.send_dm", side_effect=slack.SlackError("channel_not_found"))
     def test_send_failure_does_not_block_signup(self, send_dm, lookup):
         res = self.post()
-        self.assertRedirects(res, reverse("phone:mypage"), fetch_redirect_response=False)
+        self.assertRedirects(res, reverse("phone:login"), fetch_redirect_response=False)
         self.assertTrue(Student.objects.filter(student_no="4250001").exists())
 
     @mock.patch("library.slack.send_dm")
