@@ -19,7 +19,7 @@
     <p class="mb-3 fs-4">QRコードをリーダーにかざしてください</p>
     <form id="qrForm" method="post" action="{% url 'lender:auth_submit' mode %}">
         {% csrf_token %}
-        <input id="qr_input" name="qr_token" type="password" autocomplete="off"
+        <input id="qr_input" name="qr_token" type="password" autocomplete="off" data-no-toggle
                class="form-control mx-auto" style="max-width: 320px;" required>
     </form>
 </section>
