@@ -36,7 +36,7 @@ from accounts.forms import AdminSignUpForm, LenderSignUpForm
 # このファイルのビューはすべて管理者専用（@admin_required）
 
 
-PER_PAGE = 5
+PER_PAGE = 10
 
 
 @admin_required
