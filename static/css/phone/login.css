@@ -184,6 +184,16 @@ body {
     font-size: 13px;
 }
 
+.success-message {
+    padding: 12px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    background-color: #f0fdf4;
+    color: #15803d;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
 .error-message p {
     margin: 0;
 }

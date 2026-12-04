@@ -4,8 +4,9 @@ from datetime import timedelta
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Avg, Q
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model, login, update_session_auth_hash
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -591,8 +592,9 @@ def signup(request):
             base_url = settings.SITE_URL or request.build_absolute_uri("/").rstrip("/")
             notices.send_welcome(student, base_url)
 
-            login(request,user)
-            return redirect("phone:mypage")
+            # 登録したらログイン画面へ（自動ではログインしない）。登録したメールアドレスとパスワードでログインしてもらう
+            messages.success(request, "登録が完了しました。登録したメールアドレスとパスワードでログインしてください。")
+            return redirect("phone:login")
 
     departments = Department.objects.filter(
         is_active=True
