@@ -52,6 +52,57 @@ class SignupSlackTests(TestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
         self.assertContains(res, "登録が完了しました")
 
+    def _signup(self, student_id, admission_year, email="t.taro.sys25@morijyobi.ac.jp", year_confirmed=""):
+        return self.client.post(reverse("phone:signup"), {
+            "year_confirmed": year_confirmed,
+            "email": email,
+            "student_id": student_id,
+            "student_name": "テスト太郎",
+            "department": str(self.department.id),
+            "admission_year": admission_year,
+            "password1": "Very-Secret-pass123",
+            "password2": "Very-Secret-pass123",
+        }, follow=True)
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_student_no_matches_year_no_warning(self, lookup):
+        res = self._signup("4250001", "2025")
+        self.assertContains(res, "登録が完了しました")
+        self.assertNotContains(res, "warning-message")
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_student_no_mismatch_warns_but_registers(self, lookup):
+        """学籍番号の前半3桁に入学年の下2桁がなければ知らせるが、登録はできる。"""
+        res = self._signup("4230001", "2025")
+        self.assertRedirects(res, reverse("phone:login"))
+        self.assertTrue(Student.objects.filter(student_no="4230001").exists())
+        self.assertContains(res, "登録が完了しました")
+        self.assertContains(res, "warning-message")
+        self.assertContains(res, "学籍番号（4230001）に入学年（2025年）の下2桁「25」が見つかりませんでした")
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_confirmed_mismatch_registers_without_warning(self, lookup):
+        """確認ポップアップで「はい」を押していれば、ログイン画面では知らせない。"""
+        res = self._signup("4230001", "2025", year_confirmed="4230001:2025")
+        self.assertRedirects(res, reverse("phone:login"))
+        self.assertTrue(Student.objects.filter(student_no="4230001").exists())
+        self.assertNotContains(res, "warning-message")
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_signup_page_has_confirm_popup(self, lookup):
+        res = self.client.get(reverse("phone:signup"))
+        self.assertContains(res, 'id="year-dialog"')
+        self.assertContains(res, "はい（登録する）")
+        self.assertContains(res, "いいえ（直す）")
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_email_year_mismatch_no_longer_blocks(self, lookup):
+        """入学年はメールアドレスではなく学籍番号で確かめるので、メールの年と違っても登録できる。"""
+        res = self._signup("4240001", "2024")
+        self.assertRedirects(res, reverse("phone:login"))
+        self.assertTrue(Student.objects.filter(student_no="4240001").exists())
+        self.assertNotContains(res, "warning-message")
+
     @mock.patch("phone.views.slack.get_slack_id_by_email", side_effect=slack.SlackUserNotFound)
     def test_slack_user_not_found(self, lookup):
         res = self.post()
@@ -75,8 +126,16 @@ class SignupSlackTests(TestCase):
 
     @mock.patch("phone.views.slack.get_slack_id_by_email")
     def test_no_lookup_when_other_errors(self, lookup):
-        self.post(email="bad-format@morijyobi.ac.jp")
+        res = self.post(email="taro@gmail.com")  # 学校のアドレスではない
+        self.assertContains(res, "学校のメールアドレスを入力してください")
         lookup.assert_not_called()
+
+    @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
+    def test_any_school_address_format_is_ok(self, lookup):
+        """メールアドレスは @morijyobi.ac.jp かどうかと、Slack ID が取れるかだけで判定する（形式は問わない）。"""
+        res = self.post(email="Taro.Test@morijyobi.ac.jp")
+        self.assertRedirects(res, reverse("phone:login"), fetch_redirect_response=False)
+        self.assertEqual(Student.objects.get(student_no="4250001").user.email, "taro.test@morijyobi.ac.jp")
 
     @override_settings(SLACK_BOT_TOKEN="")
     @mock.patch("phone.views.slack.get_slack_id_by_email")
