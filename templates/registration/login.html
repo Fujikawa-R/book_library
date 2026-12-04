@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>yom yom | ログイン</title>
-    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}?v=4">
     <link rel="stylesheet" href="{% static 'css/phone/password_reset.css' %}">
 </head>
 <body>
@@ -39,7 +39,7 @@
                 {# 新規登録のあとなどのお知らせ #}
                 {% if messages %}
                     {% for message in messages %}
-                        <div class="{% if message.tags == 'success' %}success-message{% else %}error-message{% endif %}" role="status">
+                        <div class="{% if message.tags == 'success' %}success-message{% elif message.tags == 'warning' %}warning-message{% else %}error-message{% endif %}" role="status">
                             {{ message }}
                         </div>
                     {% endfor %}

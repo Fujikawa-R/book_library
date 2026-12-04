@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>yom yom | 新規登録</title>
-    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}?v=4">
 </head>
 <body>
 
@@ -30,8 +30,10 @@
                 </div>
             {% endif %}
 
-            <form method="post" action="{% url 'phone:signup' %}">
+            <form method="post" action="{% url 'phone:signup' %}" id="signup-form">
                 {% csrf_token %}
+                <!-- 学籍番号と入学年が合わないとき、ポップアップで「はい」を押した組み合わせ（学籍番号:入学年） -->
+                <input type="hidden" name="year_confirmed" id="year_confirmed" value="{{ year_confirmed }}">
 
                 <div class="form-group">
                     <label for="id_email">メールアドレス</label>
@@ -39,10 +41,11 @@
                         type="email"
                         id="id_email"
                         name="email"
-                        placeholder="メールアドレスを入力"
+                        placeholder="sample@morijyobi.ac.jp"
                         value="{{ email }}"
                         required
                     >
+                    <p class="field-hint">学校のメールアドレス（@morijyobi.ac.jp）で、Slack に登録しているものを入力してください。</p>
                 </div>
 
                 <div class="form-group">
@@ -121,7 +124,7 @@
                         id="id_admission_year"
                         name="admission_year"
                         inputmode="numeric"
-                        pattern="[0-9]{-4}"
+                        pattern="[0-9]{4}"
                         maxlength="4"
                         placeholder="2026"
                         value="{{ admission_year }}"
@@ -146,6 +149,61 @@
 
     </div>
 </main>
+
+<!-- 学籍番号と入学年が合わないときの確認ポップアップ -->
+<dialog class="confirm-dialog" id="year-dialog" aria-labelledby="year-dialog-title" aria-describedby="year-dialog-text">
+    <h3 id="year-dialog-title">学籍番号と入学年を確認してください</h3>
+    <p id="year-dialog-text"></p>
+    <p class="confirm-dialog-question">このまま登録しますか？</p>
+    <div class="confirm-dialog-actions">
+        <button type="button" class="confirm-no" id="year-dialog-no">いいえ（直す）</button>
+        <button type="button" class="confirm-yes" id="year-dialog-yes">はい（登録する）</button>
+    </div>
+</dialog>
+
+<script>
+    // 学籍番号の前半3桁に入学年の下2桁が入っていなければ、送信する前に確認する。
+    // 判定はサーバー側（phone/views.py の student_no_matches_year）と同じ
+    (function () {
+        var form = document.getElementById("signup-form");
+        var studentId = document.getElementById("id_student_id");
+        var year = document.getElementById("id_admission_year");
+        var confirmed = document.getElementById("year_confirmed");
+        var dialog = document.getElementById("year-dialog");
+        var text = document.getElementById("year-dialog-text");
+        if (!dialog.showModal) return;  // ポップアップが使えないブラウザでは、登録後にログイン画面で知らせる
+
+        function key() {
+            return studentId.value.trim() + ":" + year.value.trim();
+        }
+
+        form.addEventListener("submit", function (e) {
+            var id = studentId.value.trim();
+            var y = year.value.trim();
+            if (!/^\d{4}$/.test(y) || !id) return;  // 入学年が4桁でないときはサーバーのエラーに任せる
+            var suffix = y.slice(-2);
+            if (id.slice(0, 3).indexOf(suffix) !== -1) return;  // 合っている
+            if (confirmed.value === key()) return;              // この組み合わせはもう「はい」を押した
+
+            e.preventDefault();
+            text.textContent = "学籍番号（" + id + "）の先頭3桁に、入学年（" + y + "年）の下2桁「"
+                + suffix + "」が入っていません。";
+            dialog.showModal();
+        });
+
+        document.getElementById("year-dialog-yes").addEventListener("click", function () {
+            confirmed.value = key();
+            dialog.close();
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+        });
+
+        document.getElementById("year-dialog-no").addEventListener("click", function () {
+            dialog.close();
+            studentId.focus();
+            studentId.select();
+        });
+    })();
+</script>
 
 <!-- パスワード入力欄に表示／非表示ボタンを付ける -->
 <script src="{% static 'js/password_toggle.js' %}"></script>
