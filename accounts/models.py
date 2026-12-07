@@ -74,13 +74,20 @@ class Student(models.Model):
     department = models.ForeignKey(Department, verbose_name="学科", on_delete=models.PROTECT)
     enrollment_year = models.PositiveSmallIntegerField("入学年")
     graduation_extension = models.PositiveSmallIntegerField("卒業年の延長（年）", default=0)
+    # 管理者がユーザー詳細で卒業日を直接変更したときの日付。空なら標準の卒業日を使う
+    graduation_on = models.DateField("卒業日（変更後）", null=True, blank=True)
 
     def __str__(self):
         return f"{self.student_name}（{self.student_no}）"
 
     @property
     def graduation_date(self):
-        """入学年 + 修業年限 + 延長 の年の3月31日。アカウント無効化はその翌日（4/1）。"""
+        """卒業日。管理者が変更していればその日、なければ標準の卒業日。アカウント無効化はその翌日。"""
+        return self.graduation_on or self.standard_graduation_date
+
+    @property
+    def standard_graduation_date(self):
+        """入学年 + 修業年限 + 延長 の年の3月31日。"""
         year = self.enrollment_year + self.department.course_years + self.graduation_extension
         return date(year, 3, 31)
 
@@ -94,6 +101,26 @@ class Student(models.Model):
     @property
     def is_deleted(self):
         return self.user.is_deleted
+
+
+class GraduationDateLog(models.Model):
+    """卒業日の変更履歴。管理者がユーザー詳細で変更したときに残す。"""
+    student = models.ForeignKey(
+        Student, verbose_name="生徒", on_delete=models.CASCADE, related_name="graduation_logs"
+    )
+    changed_by = models.ForeignKey(
+        User, verbose_name="変更した管理者", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
+    )
+    graduation_before = models.DateField("変更前の卒業日")
+    graduation_after = models.DateField("変更後の卒業日")
+    created_at = models.DateTimeField("変更日時", default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.student} {self.graduation_before:%Y/%m/%d}→{self.graduation_after:%Y/%m/%d}"
 
 
 def generate_token():
