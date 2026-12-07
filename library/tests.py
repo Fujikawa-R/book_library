@@ -930,3 +930,38 @@ class ManagerBookListStockTests(TestCase):
         self.assertContains(res, "全3冊")
         self.assertContains(res, "貸出中 1冊")
         self.assertContains(res, "貸出可能 2冊")
+
+
+class PhoneSettingDepartmentTests(TestCase):
+    """スマホの設定画面では、生徒は学科を変更できない（名前などは変更できる）。"""
+
+    def setUp(self):
+        self.dept = Department.objects.create(name="情報システム科", course_years=2)
+        self.other = Department.objects.create(name="高度情報科", course_years=4)
+        self.user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
+                                             role=User.Role.STUDENT)
+        self.student = Student.objects.create(user=self.user, student_no="4250001", student_name="生徒",
+                                              department=self.dept, enrollment_year=2025)
+        self.client.force_login(self.user)
+
+    def test_department_is_shown_without_select(self):
+        res = self.client.get(reverse("phone:setting"))
+        self.assertContains(res, "情報システム科")
+        self.assertNotContains(res, 'name="department"')
+        self.assertNotContains(res, "高度情報科")
+
+    def test_posted_department_is_ignored(self):
+        res = self.client.post(reverse("phone:setting"), {
+            "email": "s1@morijyobi.ac.jp", "student_name": "新しい名前", "department": self.other.pk,
+        })
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
+        self.student.refresh_from_db()
+        self.assertEqual((self.student.student_name, self.student.department), ("新しい名前", self.dept))
+
+    def test_can_save_without_department(self):
+        res = self.client.post(reverse("phone:setting"), {
+            "email": "s1@morijyobi.ac.jp", "student_name": "名前だけ変更",
+        })
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.student_name, "名前だけ変更")

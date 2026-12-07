@@ -4,7 +4,7 @@
 {% block title %}設定{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
@@ -127,18 +127,11 @@
             </div>
 
             {% if student %}
-            <!-- 学科 -->
+            <!-- 学科（生徒は変更できない。変更は管理者に依頼する） -->
             <div class="form-group">
-                <label for="department">学科</label>
-                <p class="setting-value">{{ student.department|default:"未設定" }}</p>
-
-                <select id="department" name="department" disabled>
-                    {% for department in departments %}
-                    <option value="{{ department.id }}" {% if student.department_id == department.id %}selected{% endif %}>
-                        {{ department }}
-                    </option>
-                    {% endfor %}
-                </select>
+                <label>学科</label>
+                <p class="setting-value is-fixed">{{ student.department|default:"未設定" }}</p>
+                <p class="setting-note">学科を変更したいときは、管理者に連絡してください。</p>
             </div>
             {% endif %}
 
@@ -180,7 +173,6 @@
         const form = document.getElementById("setting-form");
         const studentName = document.getElementById("student_name");
         const email = document.getElementById("email");
-        const department = document.getElementById("department");
 
         const passwordDisplay = document.getElementById("password-display");
         const passwordEdit = document.getElementById("password-edit");
@@ -218,8 +210,8 @@
         }
 
         // サーバー（DB）から表示された値を「保存済み」として扱う
-        // 名前・学科は生徒のときだけ存在する（管理者は null）
-        const editableFields = [studentName, email, department].filter(Boolean);
+        // 名前は生徒のときだけ存在する（管理者は null）
+        const editableFields = [studentName, email].filter(Boolean);
         const savedData = new Map(editableFields.map(field => [field, field.value]));
 
         // パスワード欄を初期状態に戻す
@@ -249,7 +241,6 @@
         function setEditMode(editing) {
             studentName && (studentName.readOnly = !editing);
             email.readOnly = !editing;
-            department && (department.disabled = !editing);
 
             passwordDisplay.hidden = editing;
             passwordEdit.hidden = !editing;
@@ -321,8 +312,7 @@
                 }
             }
 
-            // 送信直前に disabled を外さないと学科が POST されない
-            if (department) department.disabled = false;
+            // 送信直前に disabled を外さないとパスワードが POST されない
             passwordInputs.forEach(input => { input.disabled = false; });
             form.submit();
         });

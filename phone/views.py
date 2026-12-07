@@ -136,8 +136,6 @@ def setting(request):
     if student is None and not is_admin:
         raise Http404("この画面は生徒・管理者のみ利用できます。")
 
-    departments = Department.objects.filter(is_active=True)
-
     error = None
     success = {
         "1": "設定を保存しました。",
@@ -147,16 +145,11 @@ def setting(request):
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
         student_name = request.POST.get("student_name", "").strip()
-        department_id = request.POST.get("department", "")
+        # 学科は生徒が変更できない（変更は管理者が manager のユーザー詳細で行う）
 
         current_password = request.POST.get("current_password", "")
         new_password = request.POST.get("new_password", "")
         confirm_password = request.POST.get("confirm_password", "")
-
-        department = Department.objects.filter(
-            id=department_id,
-            is_active=True
-        ).first() if department_id.isdigit() else None
 
         # メールアドレスを変更したときだけ形式をチェックする
         # （チェック導入前に登録したアカウントでも、名前やパスワードは変更できるように）
@@ -177,7 +170,7 @@ def setting(request):
                 if email_enrollment_year_suffix(email) != str(student.enrollment_year)[-2:]:
                     email_error = "メールアドレスの入学年が登録済みの入学年と一致しません。"
 
-        # 名前・学科は生徒のときだけ
+        # 名前は生徒のときだけ
         name_error = check_student_name(student_name) if student else None
 
         if name_error:
@@ -190,9 +183,6 @@ def setting(request):
             pk=request.user.pk
         ).exists():
             error = "このメールアドレスは既に使用されています。"
-
-        elif student is not None and department is None:
-            error = "正しい学科を選択してください。"
 
         elif current_password or new_password or confirm_password:
             if not all([current_password, new_password, confirm_password]):
@@ -222,8 +212,7 @@ def setting(request):
 
                     if student is not None:
                         student.student_name = student_name
-                        student.department = department
-                        student.save(update_fields=["student_name", "department"])
+                        student.save(update_fields=["student_name"])
 
                 if new_password:
                     update_session_auth_hash(request, request.user)
@@ -236,7 +225,6 @@ def setting(request):
 
     return render(request, "phone/setting.html", {
         "student": student,
-        "departments": departments,
         "error": error,
         "success": success,
     })

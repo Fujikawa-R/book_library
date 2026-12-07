@@ -266,6 +266,23 @@
     display: none;
 }
 
+/* 学科のように変更できない項目は、変更中も文字のまま見せる */
+.setting-form.editing .setting-value.is-fixed {
+    display: block;
+    color: #64748b;
+}
+
+.setting-note {
+    display: none;
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.setting-form.editing .setting-note {
+    display: block;
+}
+
 /* =========================
    編集モード
 ========================= */
