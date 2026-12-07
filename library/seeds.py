@@ -5,7 +5,7 @@
 マイグレーションファイルを作り直したときや、flush の後に migrate したときも自動でそろう。
 """
 
-# 使える置き換え文字: {name} {title} {due_date} {days}
+# 使える置き換え文字は library/notices.py の PLACEHOLDERS を参照: {name} {title} {due_date} {days}
 # （評価のお願いは {name} {title} {url}、アカウント登録は {name} {url}）
 NOTICE_CLASSES = [
     {

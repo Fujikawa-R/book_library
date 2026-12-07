@@ -28,7 +28,7 @@ from django.views.decorators.http import require_http_methods
 from library import slack
 from library.shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, normalize_shortcut
 from library.models import MAX_LOANS_UPPER, AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
-from library.notices import _render as render_notice_text
+from library.notices import _render as render_notice_text, placeholders_for
 from .decorators import admin_required
 from .forms import NoticeClassForm, NoticeDateFormSet, StudentForm
 
@@ -1116,6 +1116,7 @@ def regular_notice_add(request):
 
     return render(request, "manager/regular_notice_detail.html", {
         "notice_class": notice_class,
+        "placeholders": placeholders_for(notice_class),
         "form": form,
         "formset": formset,
         "is_new": True,
@@ -1151,6 +1152,7 @@ def regular_notice_detail(request, class_id):
 
     return render(request, "manager/regular_notice_detail.html", {
         "notice_class": notice_class,
+        "placeholders": placeholders_for(notice_class),
         "form": form,
         "formset": formset,
         # 削除ボタンを出すかの判定用（削除できるのは code が空で、送信履歴もない種別だけ）

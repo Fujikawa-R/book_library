@@ -84,10 +84,10 @@
         {% for e in form.text.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         <div class="form-text">クリックするとカーソルの位置に置き換え文字を入れます。送信時に生徒ごとの内容へ置き換わります。</div>
         <div class="ph-list">
-          <button type="button" class="ph-chip" data-ph="{name}">{name} 生徒の名前</button>
-          <button type="button" class="ph-chip" data-ph="{title}">{title} 本のタイトル</button>
-          <button type="button" class="ph-chip" data-ph="{due_date}">{due_date} 期限日</button>
-          <button type="button" class="ph-chip" data-ph="{days}">{days} 期限までの日数</button>
+          {# 種別ごとに使える置き換え文字だけ出す（library.notices.placeholders_for） #}
+          {% for name, label in placeholders %}
+          <button type="button" class="ph-chip" data-ph="{{ "{" }}{{ name }}{{ "}" }}">{{ "{" }}{{ name }}{{ "}" }} {{ label }}</button>
+          {% endfor %}
         </div>
       </div>
 

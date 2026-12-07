@@ -597,3 +597,47 @@ class ForceReturnIsAdminNoticeTests(TestCase):
         res = self.client.get(reverse("manager:regular_notice_list"))
         self.assertNotIn(nc, [row["notice_class"] for row in res.context["rows"]])
         self.assertEqual(self.client.get(reverse("manager:regular_notice_detail", args=[nc.pk])).status_code, 404)
+
+
+class NoticePlaceholderChipTests(TestCase):
+    """通知文の置き換え文字ボタンは、その種別で使えるものだけ出す。"""
+
+    def setUp(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+
+    def chips(self, code=None, url=None):
+        if url is None:
+            nc = NoticeClass.objects.get(code=code)
+            url = reverse("manager:regular_notice_detail", args=[nc.pk])
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        return [name for name, _ in res.context["placeholders"]], res
+
+    def test_review_request_has_url(self):
+        names, res = self.chips(NoticeClass.Code.REVIEW_REQUEST)
+        self.assertEqual(names, ["name", "title", "url"])
+        self.assertContains(res, 'data-ph="{url}"')
+
+    def test_welcome_has_url_but_no_book(self):
+        names, res = self.chips(NoticeClass.Code.WELCOME)
+        self.assertEqual(names, ["name", "url"])
+        self.assertNotContains(res, 'data-ph="{title}"')
+
+    def test_others_have_no_url(self):
+        for code in (NoticeClass.Code.DUE_SOON, NoticeClass.Code.GRADUATION):
+            names, res = self.chips(code)
+            self.assertEqual(names, ["name", "title", "due_date", "days"])
+            self.assertNotContains(res, 'data-ph="{url}"')
+        names, res = self.chips(url=reverse("manager:regular_notice_add"))
+        self.assertNotIn("url", names)
+
+    def test_placeholders_match_rendering(self):
+        """ボタンに出す置き換え文字は、実際の送信で置き換わる（未知の {xxx} にならない）。"""
+        from library import notices
+        values = {"name": "生徒", "title": "本", "due_date": "2027/01/01", "days": 3, "url": "http://x"}
+        for code in (NoticeClass.Code.REVIEW_REQUEST, NoticeClass.Code.WELCOME):
+            nc = NoticeClass.objects.get(code=code)
+            names = [n for n, _ in notices.placeholders_for(nc)]
+            nc.text = "".join("{%s}" % n for n in names)
+            self.assertNotIn("{", notices._render(nc, **{n: values[n] for n in names}))

@@ -36,6 +36,28 @@ REVIEW_REQUEST = NoticeClass.Code.REVIEW_REQUEST
 WELCOME = NoticeClass.Code.WELCOME
 
 
+# 通知文で使える置き換え文字（_render に渡す値）。通知管理の編集画面のボタンにも使う。
+# 送る処理で値を足したら、ここも合わせて直す
+_BASIC_PLACEHOLDERS = [
+    ("name", "生徒の名前"),
+    ("title", "本のタイトル"),
+    ("due_date", "期限日"),
+    ("days", "期限までの日数"),
+]
+PLACEHOLDERS = {
+    REVIEW_REQUEST: [("name", "生徒の名前"), ("title", "本のタイトル"), ("url", "本の詳細ページのURL")],
+    WELCOME: [("name", "生徒の名前"), ("url", "マイページのURL")],
+}
+
+
+def placeholders_for(notice_class):
+    """その通知種別の通知文で使える置き換え文字を [(名前, 説明), ...] で返す。
+
+    返却期限前・期限超過・個別通知・定期通知（管理者が追加した種別を含む）は _BASIC_PLACEHOLDERS。
+    """
+    return PLACEHOLDERS.get(notice_class.code, _BASIC_PLACEHOLDERS)
+
+
 @dataclass
 class Result:
     sent: int = 0
