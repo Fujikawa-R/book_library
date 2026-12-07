@@ -5,7 +5,7 @@
 {% block title %}図書詳細{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=11">
+<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=12">
 {% endblock %}
 
 {% block content %}
@@ -15,6 +15,12 @@
 
         <!-- 書籍情報 -->
         <section class="book-detail-card">
+
+            {% if messages %}
+                {% for message in messages %}
+                    <p class="admin-message" role="status">{{ message }}</p>
+                {% endfor %}
+            {% endif %}
 
             <div class="book-main">
 
@@ -88,6 +94,55 @@
                     {% if book.rating is not None %}{{ book.rating|floatformat:1 }}{% else %}-{% endif %}/5
                 </span>
             </div>
+
+            {% if is_admin %}
+            <!-- 管理者メニュー：図書情報の編集と貸出停止（タグの編集は管理画面で行う） -->
+            <div class="admin-panel">
+                <span class="data-label">管理者メニュー</span>
+
+                {% if admin_error %}
+                    <p class="review-error">{{ admin_error }}</p>
+                {% endif %}
+
+                <div class="admin-actions" id="admin-actions" {% if admin_error %}hidden{% endif %}>
+                    <button type="button" class="admin-edit-btn" id="admin-edit-open">図書情報を編集</button>
+                    <form method="post" class="admin-suspend-form"
+                          onsubmit="return confirm('{% if book.is_suspended %}この本の貸出を再開しますか？{% else %}この本を貸出停止にしますか？{% endif %}');">
+                        {% csrf_token %}
+                        {% if book.is_suspended %}
+                            <button type="submit" name="action" value="resume_book" class="admin-resume-btn">貸出を再開</button>
+                        {% else %}
+                            <button type="submit" name="action" value="suspend_book" class="admin-suspend-btn">貸出停止にする</button>
+                        {% endif %}
+                    </form>
+                </div>
+
+                <form method="post" class="admin-edit-form" id="admin-edit-form" {% if not admin_error %}hidden{% endif %}>
+                    {% csrf_token %}
+
+                    <label class="data-label" for="admin-title">タイトル<span class="required-badge">必須</span></label>
+                    <input type="text" name="title" id="admin-title" value="{{ admin_form.title }}" maxlength="255" required>
+
+                    <label class="data-label" for="admin-author">著者</label>
+                    <input type="text" name="author" id="admin-author" value="{{ admin_form.author }}" maxlength="255">
+
+                    <label class="data-label" for="admin-copies">冊数（現在 {{ lending_count }} 冊貸出中）</label>
+                    <input type="number" name="total_copies" id="admin-copies" value="{{ admin_form.total_copies }}"
+                           min="0" inputmode="numeric" required>
+
+                    <label class="data-label" for="admin-description">概要（{{ description_max_length }}文字以内）</label>
+                    <textarea name="description" id="admin-description" rows="6"
+                              maxlength="{{ description_max_length }}">{{ admin_form.description }}</textarea>
+
+                    <a href="{% url 'manager:book_detail' book.isbn %}" class="admin-manager-link">タグの編集は管理画面で行えます</a>
+
+                    <div class="review-form-actions">
+                        <button type="button" class="review-cancel-btn" id="admin-edit-cancel">キャンセル</button>
+                        <button type="submit" name="action" value="admin_save" class="review-save-btn">保存</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
 
         </section>
 
@@ -282,6 +337,27 @@
     }
     setupMore("book-tags-list", "book-tags-more");
     setupMore("description-text", "description-more");
+
+    // 管理者：「図書情報を編集」で操作ボタンと編集フォームを切り替える
+    (function () {
+        const openBtn = document.getElementById("admin-edit-open");
+        const cancelBtn = document.getElementById("admin-edit-cancel");
+        if (!openBtn || !cancelBtn) return;
+        const form = document.getElementById("admin-edit-form");
+        const actions = document.getElementById("admin-actions");
+        const error = document.querySelector(".admin-panel .review-error");
+
+        function setEditing(editing) {
+            form.hidden = !editing;
+            actions.hidden = editing;
+            if (!editing && error) error.hidden = true;
+        }
+        openBtn.addEventListener("click", function () { setEditing(true); });
+        cancelBtn.addEventListener("click", function () {
+            form.reset();
+            setEditing(false);
+        });
+    })();
 
     // 「編集」で表示とフォームを切り替える
     (function () {

@@ -14,7 +14,8 @@ from django.core.cache import cache
 from django.utils.encoding import force_bytes
 from django.utils.http import urlencode, urlsafe_base64_encode
 from django.contrib.auth.views import LoginView, PasswordResetConfirmView, PasswordResetView
-from django.core.exceptions import ValidationError
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -332,6 +333,9 @@ def book_search(request):
 REVIEW_TAG_LIMIT = 5  # 1件の口コミに付けられるタグの上限
 TAG_NAME_MAX_LENGTH = Tag._meta.get_field("name").max_length
 REVIEW_DAYS_AFTER_RETURN = 7  # 生徒は返却日からこの日数後まで口コミを書ける
+BOOK_TITLE_MAX_LENGTH = Book._meta.get_field("title").max_length
+BOOK_AUTHOR_MAX_LENGTH = Book._meta.get_field("author").max_length
+BOOK_DESCRIPTION_MAX_LENGTH = 2000  # 管理画面（manager.views.DESCRIPTION_MAX_LENGTH）と同じ
 
 
 def student_can_review(student, book):
@@ -376,7 +380,57 @@ def book_detail(request, isbn):
     )
     form_new_tags = ""
 
-    if request.method == "POST":
+    # 管理者用：図書情報の編集フォームの値（エラー時は入力値を戻す）
+    admin_error = None
+    admin_form = {
+        "title": book.title,
+        "author": book.author,
+        "total_copies": str(book.total_copies),
+        "description": book.description,
+    }
+    admin_action = request.POST.get("action", "") if request.method == "POST" else ""
+
+    if admin_action in ("admin_save", "suspend_book", "resume_book"):
+        # 図書の編集・貸出停止は管理者だけ（管理画面の図書詳細と同じ処理）
+        if not is_admin:
+            raise PermissionDenied
+
+        if admin_action == "suspend_book":
+            book.is_suspended = True
+            book.save(update_fields=["is_suspended"])
+            messages.success(request, "この本を貸出停止にしました。")
+            return redirect("phone:book_detail", isbn=book.isbn)
+
+        if admin_action == "resume_book":
+            book.is_suspended = False
+            book.save(update_fields=["is_suspended"])
+            messages.success(request, "この本の貸出を再開しました。")
+            return redirect("phone:book_detail", isbn=book.isbn)
+
+        admin_form = {
+            "title": request.POST.get("title", "").strip(),
+            "author": request.POST.get("author", "").strip(),
+            "total_copies": request.POST.get("total_copies", "").strip(),
+            "description": request.POST.get("description", "").strip(),
+        }
+        if not admin_form["title"]:
+            admin_error = "タイトルを入力してください。"
+        elif len(admin_form["title"]) > BOOK_TITLE_MAX_LENGTH or len(admin_form["author"]) > BOOK_AUTHOR_MAX_LENGTH:
+            admin_error = f"タイトル・著者は{BOOK_TITLE_MAX_LENGTH}文字以内で入力してください。"
+        elif not admin_form["total_copies"].isdigit():
+            admin_error = "冊数は0以上の整数で入力してください。"
+        elif len(admin_form["description"]) > BOOK_DESCRIPTION_MAX_LENGTH:
+            admin_error = f"概要は{BOOK_DESCRIPTION_MAX_LENGTH}文字以内で入力してください。"
+        else:
+            book.title = admin_form["title"]
+            book.author = admin_form["author"]
+            book.total_copies = int(admin_form["total_copies"])
+            book.description = admin_form["description"]
+            book.save(update_fields=["title", "author", "total_copies", "description"])
+            messages.success(request, "図書情報を保存しました。")
+            return redirect("phone:book_detail", isbn=book.isbn)
+
+    elif request.method == "POST":
         if author is None:
             error = "このアカウントでは口コミを投稿できません。"
 
@@ -470,6 +524,11 @@ def book_detail(request, isbn):
         'form_tag_ids': form_tag_ids,
         'form_new_tags': form_new_tags,
         'review_tag_limit': REVIEW_TAG_LIMIT,
+        'is_admin': is_admin,
+        'admin_error': admin_error,
+        'admin_form': admin_form,
+        'description_max_length': BOOK_DESCRIPTION_MAX_LENGTH,
+        'lending_count': rental_count,
     })
 
 def student_no_matches_year(student_no, year):
