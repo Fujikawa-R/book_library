@@ -174,7 +174,7 @@ def find_scheduled(today):
     """
     results = []
     # 管理者向けの種別は、DB を直接書き換えて送り先が入っていても生徒には送らない。
-    # 定期通知管理で OFF にした種別も送らない（OFF の間の分を ON に戻したときにまとめて送ることもしない）
+    # 通知内容・送信設定で OFF にした種別も送らない（OFF の間の分を ON に戻したときにまとめて送ることもしない）
     notice_classes = (
         NoticeClass.objects.for_students().filter(target__isnull=False, is_enabled=True)
         .prefetch_related("dates").order_by("id")

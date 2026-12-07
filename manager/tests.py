@@ -427,7 +427,7 @@ class NoticeListAccessTests(TestCase):
 
 
 class AdminNoticeClassSeparationTests(TestCase):
-    """管理者向けの通知種別（貸出・返却など）は定期通知管理に出さず、定期通知にもできない。"""
+    """管理者向けの通知種別（貸出・返却など）は通知内容・送信設定に出さず、定期通知にもできない。"""
 
     def setUp(self):
         admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)

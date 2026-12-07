@@ -1,6 +1,6 @@
 {% extends "manager_base.html" %}
 
-{% block title %}定期通知管理{% endblock title %}
+{% block title %}通知内容・送信設定{% endblock title %}
 
 {% block style %}
 <style>
@@ -72,7 +72,7 @@
 {% block content %}
 <main class="page-container">
   <div class="page-header">
-    <h1 class="page-title"><i class="bi bi-calendar-event"></i>定期通知管理<span class="badge text-bg-secondary">{{ rows|length }}件</span></h1>
+    <h1 class="page-title"><i class="bi bi-calendar-event"></i>通知内容・送信設定<span class="badge text-bg-secondary">{{ rows|length }}件</span></h1>
     <div class="page-header-actions">
       <a href="{% url 'manager:regular_notice_add' %}" class="btn btn-sm btn-primary">
         <i class="bi bi-plus-lg me-1"></i>新規作成

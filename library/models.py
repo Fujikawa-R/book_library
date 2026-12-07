@@ -333,7 +333,7 @@ class NoticeClass(models.Model):
     # 日付が決まっていない通知（送り先なし）には使わない
     is_enabled = models.BooleanField("定期通知を送る", default=True)
 
-    # 管理者向けのアプリ内通知（AdminNotice）の種別。定期通知管理の画面には出さない
+    # 管理者向けのアプリ内通知（AdminNotice）の種別。通知内容・送信設定の画面には出さない
     ADMIN_CODES = frozenset({Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.FORCE_RETURN})
 
     objects = NoticeClassQuerySet.as_manager()
