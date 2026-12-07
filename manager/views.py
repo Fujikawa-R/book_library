@@ -1160,6 +1160,25 @@ def regular_notice_detail(request, class_id):
 
 @admin_required
 @require_POST
+def regular_notice_toggle(request, class_id):
+    """一覧のスイッチから、日付が決まっている通知（送り先あり）の ON・OFF を切り替える。"""
+    notice_class = get_object_or_404(NoticeClass.objects.for_students(), pk=class_id)
+    if not notice_class.target:
+        messages.error(request, f"「{notice_class.name}」は日付が決まっていない通知のため、ON・OFF は切り替えられません。")
+        return redirect("manager:regular_notice_list")
+
+    # 画面の表示と DB がずれていても意図どおりになるよう、反転ではなく送られてきた値にする
+    notice_class.is_enabled = request.POST.get("is_enabled") == "1"
+    notice_class.save(update_fields=["is_enabled"])
+    if notice_class.is_enabled:
+        messages.success(request, f"「{notice_class.name}」を ON にしました。次の通知日から送ります。")
+    else:
+        messages.success(request, f"「{notice_class.name}」を OFF にしました。ON に戻すまで送りません。")
+    return redirect("manager:regular_notice_list")
+
+
+@admin_required
+@require_POST
 def regular_notice_delete(request, class_id):
     """管理者が画面から追加した通知種別（code が空）だけを削除する。通知日も一緒に消える。"""
     notice_class = get_object_or_404(NoticeClass.objects.for_students(), pk=class_id)
@@ -1173,7 +1192,7 @@ def regular_notice_delete(request, class_id):
         messages.error(
             request,
             f"「{notice_class.name}」は送信履歴があるため削除できません。"
-            "定期通知の送信を止めたい場合は、通知日をすべて削除してください。",
+            "定期通知の送信を止めたい場合は、OFF にしてください。",
         )
         return detail_url
 

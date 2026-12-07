@@ -47,6 +47,21 @@
   }
   .nc-section-title .badge { font-size: .75rem; font-weight: 500; }
   .nc-section-desc { margin: .35rem 0 .75rem; font-size: .85rem; color: #6c757d; }
+  /* 日付が決まっている通知の ON・OFF スイッチ。カード（リンク）の中にフォームは置けないので、上に重ねる */
+  .nc-item { position: relative; }
+  .nc-item.has-toggle .nc-head { padding-right: 6.5rem; }
+  .nc-toggle {
+    position: absolute; top: .75rem; right: 1rem; z-index: 1;
+    display: flex; align-items: center; gap: .4rem; margin: 0;
+    font-size: .85rem; font-weight: 600;
+  }
+  .nc-toggle .form-check-input { width: 2.5em; height: 1.25em; margin: 0; cursor: pointer; }
+  .nc-toggle .form-check-input:checked { background-color: #2563eb; border-color: #2563eb; }
+  .nc-toggle .form-check-input:focus { box-shadow: 0 0 0 .2rem rgba(37, 99, 235, .25); }
+  .nc-toggle-label { min-width: 2.2em; color: #2563eb; cursor: pointer; }
+  .nc-item.is-off .nc-toggle-label { color: #6c757d; }
+  .nc-item.is-off .nc-card { border-left-color: #ced4da; background: #f8f9fa; }
+  .nc-item.is-off .nc-card > * { opacity: .55; }
   .nc-empty {
     padding: 1rem; text-align: center; font-size: .875rem; color: #6c757d;
     border: 1px dashed #ced4da; border-radius: .5rem; background: #fff;
@@ -75,9 +90,22 @@
     <div class="nc-list">
       {% for row in section.rows %}
       {% with nc=row.notice_class %}
+      <div class="nc-item{% if nc.target %} has-toggle{% if not nc.is_enabled %} is-off{% endif %}{% endif %}">
+      {% if nc.target %}
+      {# 押すとすぐ保存する。送るのは切り替えた後の値（is_enabled=1 なら ON にする） #}
+      <form method="post" action="{% url 'manager:regular_notice_toggle' nc.pk %}" class="nc-toggle form-switch">
+        {% csrf_token %}
+        <input type="hidden" name="is_enabled" value="{% if nc.is_enabled %}0{% else %}1{% endif %}">
+        <input class="form-check-input" type="checkbox" role="switch" id="nc-toggle-{{ nc.pk }}"
+               {% if nc.is_enabled %}checked{% endif %} onchange="this.form.submit()"
+               aria-label="「{{ nc.name }}」の定期通知を{% if nc.is_enabled %}OFF{% else %}ON{% endif %}にする">
+        <label class="nc-toggle-label" for="nc-toggle-{{ nc.pk }}">{% if nc.is_enabled %}ON{% else %}OFF{% endif %}</label>
+      </form>
+      {% endif %}
       <a href="{% url 'manager:regular_notice_detail' nc.pk %}" class="nc-card{% if nc.target %} is-regular{% endif %}">
         <div class="nc-head">
           <span class="nc-name">{{ nc.name }}</span>
+          {% if nc.target and not nc.is_enabled %}<span class="badge text-bg-secondary">送信停止中</span>{% endif %}
           {% if nc.code %}<span class="badge text-bg-secondary ms-auto">{{ nc.get_code_display }}</span>{% endif %}
         </div>
 
@@ -90,6 +118,7 @@
 
         <div class="nc-text">{{ nc.text }}</div>
       </a>
+      </div>
       {% endwith %}
       {% empty %}
       <div class="nc-empty">{{ section.empty }}</div>

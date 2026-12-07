@@ -492,3 +492,108 @@ class AdminNoticeClassSeparationTests(TestCase):
         scheduled = [nc for nc, _ in notices.find_scheduled(today)]
         self.assertIn(custom, scheduled)
         self.assertNotIn(self.lend, scheduled)
+
+
+class RegularNoticeToggleTests(TestCase):
+    """日付が決まっている通知（送り先あり）だけ ON・OFF を切り替えられる。"""
+
+    def setUp(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.scheduled = NoticeClass.objects.create(name="定期", text="本文", target=NoticeClass.Target.LENDING)
+        NoticeDate.objects.create(notice_class=self.scheduled, notice_month=4, notice_day=1)
+        self.event = NoticeClass.objects.get(code=NoticeClass.Code.DUE_SOON)
+        self.list_url = reverse("manager:regular_notice_list")
+
+    def toggle(self, nc, value):
+        return self.client.post(reverse("manager:regular_notice_toggle", args=[nc.pk]),
+                                {"is_enabled": value}, follow=True)
+
+    def test_turn_off_and_on(self):
+        res = self.toggle(self.scheduled, "0")
+        self.assertRedirects(res, self.list_url)
+        self.assertContains(res, "「定期」を OFF にしました。")
+        self.assertContains(res, "送信停止中")
+        self.scheduled.refresh_from_db()
+        self.assertFalse(self.scheduled.is_enabled)
+
+        self.assertContains(self.toggle(self.scheduled, "1"), "「定期」を ON にしました。")
+        self.scheduled.refresh_from_db()
+        self.assertTrue(self.scheduled.is_enabled)
+
+    def test_switch_only_on_scheduled_cards(self):
+        res = self.client.get(self.list_url)
+        self.assertContains(res, reverse("manager:regular_notice_toggle", args=[self.scheduled.pk]))
+        self.assertNotContains(res, reverse("manager:regular_notice_toggle", args=[self.event.pk]))
+
+    def test_event_notice_cannot_be_toggled(self):
+        res = self.toggle(self.event, "0")
+        self.assertContains(res, "日付が決まっていない通知のため")
+        self.event.refresh_from_db()
+        self.assertTrue(self.event.is_enabled)
+
+    def test_admin_notice_class_is_404(self):
+        lend = NoticeClass.objects.get(code=NoticeClass.Code.LEND)
+        self.assertEqual(self.toggle(lend, "0").status_code, 404)
+
+    def test_get_not_allowed(self):
+        res = self.client.get(reverse("manager:regular_notice_toggle", args=[self.scheduled.pk]))
+        self.assertEqual(res.status_code, 405)
+
+    def test_non_admin_forbidden(self):
+        self.client.force_login(User.objects.create_user(email="s@morijyobi.ac.jp", password="x"))
+        self.assertEqual(self.toggle(self.scheduled, "0").status_code, 403)
+        self.scheduled.refresh_from_db()
+        self.assertTrue(self.scheduled.is_enabled)
+
+    def test_detail_form_saves_switch(self):
+        url = reverse("manager:regular_notice_detail", args=[self.scheduled.pk])
+        date = self.scheduled.dates.get()
+        data = {
+            "name": "定期", "text": "本文", "target": NoticeClass.Target.LENDING,  # is_enabled なし = OFF
+            "dates-TOTAL_FORMS": 1, "dates-INITIAL_FORMS": 1, "dates-MIN_NUM_FORMS": 0, "dates-MAX_NUM_FORMS": 1000,
+            "dates-0-id": date.pk, "dates-0-notice_month": 4, "dates-0-notice_day": 1,
+        }
+        self.assertRedirects(self.client.post(url, data), url)
+        self.scheduled.refresh_from_db()
+        self.assertFalse(self.scheduled.is_enabled)
+        self.assertTrue(self.scheduled.dates.exists())  # 通知日は残る
+
+    def test_event_detail_has_no_switch(self):
+        res = self.client.get(reverse("manager:regular_notice_detail", args=[self.event.pk]))
+        self.assertNotIn("is_enabled", res.context["form"].fields)
+        # POST で送られても変わらない
+        self.client.post(reverse("manager:regular_notice_detail", args=[self.event.pk]), {
+            "name": self.event.name, "text": self.event.text, "is_enabled": "",
+            "dates-TOTAL_FORMS": 0, "dates-INITIAL_FORMS": 0, "dates-MIN_NUM_FORMS": 0, "dates-MAX_NUM_FORMS": 1000,
+        })
+        self.event.refresh_from_db()
+        self.assertTrue(self.event.is_enabled)
+
+    def test_disabled_class_is_not_sent(self):
+        from datetime import date
+
+        from library import notices
+        from library.models import Book, Rental
+
+        dept = Department.objects.create(name="学科", course_years=4)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
+        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+                                         department=dept, enrollment_year=2026)
+        Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"),
+                              checkout_date=date(2027, 3, 1))
+        today = date(2027, 4, 1)
+        self.assertIn(self.scheduled, [nc for nc, _ in notices.find_scheduled(today)])
+        NoticeClass.objects.filter(pk=self.scheduled.pk).update(is_enabled=False)
+        self.assertNotIn(self.scheduled, [nc for nc, _ in notices.find_scheduled(today)])
+
+
+class ForceReturnIsAdminNoticeTests(TestCase):
+    def test_force_return_hidden_from_regular_notices(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        nc = NoticeClass.objects.get(code=NoticeClass.Code.FORCE_RETURN)
+        self.assertTrue(nc.is_admin_notice)
+        res = self.client.get(reverse("manager:regular_notice_list"))
+        self.assertNotIn(nc, [row["notice_class"] for row in res.context["rows"]])
+        self.assertEqual(self.client.get(reverse("manager:regular_notice_detail", args=[nc.pk])).status_code, 404)

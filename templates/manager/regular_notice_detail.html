@@ -45,6 +45,9 @@
   .date-errors { flex-basis: 100%; margin: 0; padding-left: 1.25rem; color: #dc3545; font-size: .8rem; }
 
   #dates-section.is-disabled .date-body { opacity: .5; }
+  #dates-section.is-disabled .nc-enabled { display: none; }  /* 送り先が空なら ON・OFF は関係ない */
+  .nc-enabled .form-check-input { cursor: pointer; }
+  .nc-enabled .form-check-input:checked { background-color: #2563eb; border-color: #2563eb; }
 </style>
 {% endblock style %}
 
@@ -108,6 +111,12 @@
 
       {{ formset.management_form }}
       {% for e in formset.non_form_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+
+      <div class="form-check form-switch nc-enabled mb-3">
+        {{ form.is_enabled }}
+        <label class="form-check-label fw-semibold" for="{{ form.is_enabled.id_for_label }}">{{ form.is_enabled.label }}</label>
+        <div class="form-text mt-0">OFF にすると、通知日を残したまま送らなくなります。OFF の間の分を、ON に戻したときにまとめて送ることはありません。</div>
+      </div>
 
       <p class="form-text mt-0 date-disabled-note" {% if notice_class.target %}hidden{% endif %}>
         <i class="bi bi-info-circle"></i> 送り先が「定期通知にしない」のため、通知日は使われません。

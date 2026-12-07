@@ -329,9 +329,12 @@ class NoticeClass(models.Model):
     text = models.TextField("通知文")
     # 送り先を入れると、NoticeDate の日に定期通知として送る。空なら定期通知にしない（期限前・期限超過など）
     target = models.CharField("定期通知の送り先", max_length=20, choices=Target.choices, null=True, blank=True)
+    # 定期通知（送り先あり）を一時的に止めるスイッチ。通知日は残したまま送らなくなる。
+    # 日付が決まっていない通知（送り先なし）には使わない
+    is_enabled = models.BooleanField("定期通知を送る", default=True)
 
     # 管理者向けのアプリ内通知（AdminNotice）の種別。定期通知管理の画面には出さない
-    ADMIN_CODES = frozenset({Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON})
+    ADMIN_CODES = frozenset({Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.FORCE_RETURN})
 
     objects = NoticeClassQuerySet.as_manager()
 

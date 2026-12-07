@@ -173,9 +173,11 @@ def find_scheduled(today):
     戻り値: [(通知種別, {生徒: [貸出, ...]}), ...]
     """
     results = []
-    # 管理者向けの種別は、DB を直接書き換えて送り先が入っていても生徒には送らない
+    # 管理者向けの種別は、DB を直接書き換えて送り先が入っていても生徒には送らない。
+    # 定期通知管理で OFF にした種別も送らない（OFF の間の分を ON に戻したときにまとめて送ることもしない）
     notice_classes = (
-        NoticeClass.objects.for_students().filter(target__isnull=False).prefetch_related("dates").order_by("id")
+        NoticeClass.objects.for_students().filter(target__isnull=False, is_enabled=True)
+        .prefetch_related("dates").order_by("id")
     )
     for notice_class in notice_classes:
         if not is_notice_day(notice_class, today):
