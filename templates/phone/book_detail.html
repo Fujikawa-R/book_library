@@ -38,7 +38,12 @@
                             {{ book.author|default:"著者未登録" }}
                         </span>
                     </div>
-
+                    <div class="book-data-item">
+                        <span class="data-label">ISBN</span>
+                        <span class="data-value">
+                            {{ book.isbn|default:"ISBN未登録" }}
+                        </span>
+                    </div>       
                 </div>
 
                 <!-- 書籍画像 -->
