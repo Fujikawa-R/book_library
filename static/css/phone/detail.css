@@ -711,6 +711,104 @@
     font-weight: 700;
 }
 
+/* 保存などの完了メッセージ */
+.admin-message {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    color: #1d4ed8;
+    font-size: 13px;
+}
+
+/* 管理者メニュー（図書情報の編集・貸出停止） */
+.admin-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed #cbd5e1;
+}
+
+.admin-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.admin-actions[hidden],
+.admin-edit-form[hidden] {
+    display: none;
+}
+
+.admin-suspend-form {
+    display: flex;
+    flex: 1;
+}
+
+.admin-edit-btn,
+.admin-suspend-btn,
+.admin-resume-btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-edit-btn {
+    border: 1px solid #2563eb;
+    background-color: white;
+    color: #2563eb;
+}
+
+.admin-suspend-btn {
+    border: 1px solid #fecaca;
+    background-color: white;
+    color: #dc2626;
+}
+
+.admin-resume-btn {
+    border: none;
+    background-color: #2563eb;
+    color: white;
+}
+
+.admin-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.admin-edit-form input,
+.admin-edit-form textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: inherit;
+    margin-bottom: 4px;
+}
+
+.admin-edit-form textarea {
+    resize: vertical;
+}
+
+.admin-edit-form input:focus,
+.admin-edit-form textarea:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+}
+
+.admin-manager-link {
+    margin: 2px 0 6px;
+    color: #2563eb;
+    font-size: 12px;
+}
+
 /* =========================
    PCレイアウト（768px以上）
    左に書籍情報、右に口コミの2列にする
@@ -735,6 +833,11 @@
     .book-detail-card {
         position: sticky;
         top: 88px;
+    }
+
+    /* 編集フォームを開いているときは長くなるので固定しない */
+    .book-detail-card:has(.admin-edit-form:not([hidden])) {
+        position: static;
     }
 
     /* 2列なので上の余白は不要 */

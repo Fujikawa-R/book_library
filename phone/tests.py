@@ -284,3 +284,62 @@ class SignupWelcomeTests(TestCase):
     def test_skipped_without_token(self, send_dm, lookup):
         self.post()
         send_dm.assert_not_called()
+
+
+class AdminBookEditTests(TestCase):
+    """管理者は phone の図書詳細で図書情報の編集・貸出停止ができる。生徒はできない。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.book = Book.objects.create(title="本", author="著者", isbn="9784000000011", total_copies=2)
+        self.url = reverse("phone:book_detail", args=[self.book.isbn])
+        self.client.force_login(self.admin)
+
+    def test_admin_sees_menu(self):
+        self.assertContains(self.client.get(self.url), 'id="admin-edit-form"')
+
+    def test_student_does_not_see_menu(self):
+        user = User.objects.create_user("s2@example.com", "pass")
+        Student.objects.create(
+            user=user, student_no="2", student_name="生徒",
+            department=Department.objects.create(name="管理テスト科"), enrollment_year=2025,
+        )
+        self.client.force_login(user)
+        self.assertNotContains(self.client.get(self.url), 'id="admin-edit-form"')
+        res = self.client.post(self.url, {"action": "suspend_book"})
+        self.assertEqual(res.status_code, 403)
+        res = self.client.post(self.url, {"action": "admin_save", "title": "変更", "total_copies": "1"})
+        self.assertEqual(res.status_code, 403)
+        self.book.refresh_from_db()
+        self.assertFalse(self.book.is_suspended)
+        self.assertEqual(self.book.title, "本")
+
+    def test_save(self):
+        res = self.client.post(self.url, {
+            "action": "admin_save", "title": " 新しい本 ", "author": "",
+            "total_copies": "5", "description": "概要",
+        })
+        self.assertRedirects(res, self.url)
+        self.book.refresh_from_db()
+        self.assertEqual(
+            (self.book.title, self.book.author, self.book.total_copies, self.book.description),
+            ("新しい本", "", 5, "概要"),
+        )
+
+    def test_save_invalid(self):
+        for data in ({"title": "", "total_copies": "1"}, {"title": "本2", "total_copies": "-1"},
+                     {"title": "本2", "total_copies": "1", "description": "a" * 2001}):
+            res = self.client.post(self.url, {"action": "admin_save", **data})
+            self.assertEqual(res.status_code, 200)
+            self.assertIsNotNone(res.context["admin_error"])
+        self.book.refresh_from_db()
+        self.assertEqual((self.book.title, self.book.total_copies), ("本", 2))
+
+    def test_suspend_and_resume(self):
+        self.assertRedirects(self.client.post(self.url, {"action": "suspend_book"}), self.url)
+        self.book.refresh_from_db()
+        self.assertTrue(self.book.is_suspended)
+        self.assertContains(self.client.get(self.url), "貸出を再開")
+        self.assertRedirects(self.client.post(self.url, {"action": "resume_book"}), self.url)
+        self.book.refresh_from_db()
+        self.assertFalse(self.book.is_suspended)
