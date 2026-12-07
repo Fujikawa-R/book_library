@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.contrib import messages
-from accounts.models import Department, Student
+from accounts.models import Department, GraduationDateLog, Student
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -407,10 +407,18 @@ def _get_student(user_id):
 
 def _render_user_detail(request, student, form):
     rentals = student.rentals.select_related("book").order_by("-checkout_date", "-id")
+    graduation_logs = student.graduation_logs.select_related("changed_by")
+    # 編集モーダルで学科・入学年を変えたとき、卒業日を一緒にずらすために使う
+    course_years = {
+        str(pk): years
+        for pk, years in form.fields["department"].queryset.values_list("pk", "course_years")
+    }
     return render(request, "manager/user_detail.html", {
         "student": student,
         "rentals": rentals,
+        "graduation_logs": graduation_logs,
         "form": form,
+        "course_years": course_years,
     })
 
 
@@ -423,19 +431,35 @@ def user_detail(request, user_id):
 @admin_required
 @require_POST
 def user_edit(request, user_id):
-    """生徒情報の編集。入力エラーのときは編集モーダルを開いた状態で詳細画面を出し直す。"""
+    """生徒情報（卒業日を含む）の編集。入力エラーのときは編集モーダルを開いた状態で詳細画面を出し直す。
+    卒業日が変わったときは変更履歴を残す。"""
     # 検証で書き換わった値が画面に出ないよう、フォームには表示用とは別のインスタンスを渡す
+    original = _get_student(user_id)
     form = StudentForm(request.POST, instance=_get_student(user_id))
     if not form.is_valid():
-        return _render_user_detail(request, _get_student(user_id), form)
+        return _render_user_detail(request, original, form)
 
-    if form.has_changed():
-        student = form.save(commit=False)
-        # 変わった項目だけ保存する（同時に行われた留年の操作などを上書きしない）
-        student.save(update_fields=form.changed_data)
-        messages.success(request, f"{student.student_name} さんの情報を更新しました。")
-    else:
+    student = form.save(commit=False)
+    student.graduation_on = form.cleaned_data["graduation_on"]
+    # 変わった項目だけ保存する（同時に行われた無効化などを上書きしない）
+    fields = {
+        name for name in ("student_no", "student_name", "department", "enrollment_year", "graduation_on")
+        if getattr(student, name) != getattr(original, name)
+    }
+    if not fields:
         messages.info(request, "変更はありません。")
+        return redirect("manager:user_detail", user_id=user_id)
+
+    with transaction.atomic():
+        student.save(update_fields=sorted(fields))
+        if student.graduation_date != original.graduation_date:
+            GraduationDateLog.objects.create(
+                student=student,
+                changed_by=request.user,
+                graduation_before=original.graduation_date,
+                graduation_after=student.graduation_date,
+            )
+    messages.success(request, f"{student.student_name} さんの情報を更新しました。")
     return redirect("manager:user_detail", user_id=user_id)
 
 
@@ -1214,83 +1238,15 @@ def user_reactivate(request, user_id):
     user.is_active = True
     user.save(update_fields=["is_active"])
 
-    # 卒業日を過ぎていても戻せるようにする（有効に戻さないと留年の操作ができないため）
+    # 卒業日を過ぎていても戻せるようにする（有効に戻さないと卒業日を変更できないため）
     if student.graduation_date < timezone.localdate():
         messages.warning(
             request,
             f"{student.student_name} さんの無効化を取り消しました。"
-            f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎているため、留年にしないと次回の自動処理で再び無効化されます。",
+            f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎているため、卒業日を変更しないと次回の自動処理で再び無効化されます。",
         )
     else:
         messages.success(request, f"{student.student_name} さんの無効化を取り消しました。")
-    return redirect("manager:user_detail", user_id=user_id)
-
-
-@admin_required
-@require_POST
-def user_extend_graduation(request, user_id):
-    """留年。卒業年の延長を1年増やす（無効化されるのも1年後ろにずれる）。"""
-    student = get_object_or_404(
-        Student.objects.select_related("user", "department"), user_id=user_id
-    )
-
-    if not student.user.is_active:
-        messages.error(request, "無効化されたユーザーは留年させられません。")
-        return redirect("manager:user_detail", user_id=user_id)
-
-    # 同時に押されても取りこぼさないよう DB 側で加算する
-    Student.objects.filter(pk=student.pk).update(
-        graduation_extension=F("graduation_extension") + 1
-    )
-    student.refresh_from_db(fields=["graduation_extension"])
-
-    messages.success(
-        request,
-        f"{student.student_name} さんを留年にしました。"
-        f"卒業日は {student.graduation_date:%Y/%m/%d} になります。",
-    )
-    return redirect("manager:user_detail", user_id=user_id)
-
-
-@admin_required
-@require_POST
-def user_cancel_extension(request, user_id):
-    """留年取消。卒業年の延長を1年減らす（0未満にはしない）。"""
-    student = get_object_or_404(
-        Student.objects.select_related("user", "department"), user_id=user_id
-    )
-
-    if not student.user.is_active:
-        messages.error(request, "無効化されたユーザーの留年は取り消せません。")
-        return redirect("manager:user_detail", user_id=user_id)
-
-    if student.graduation_extension <= 0:
-        messages.error(request, f"{student.student_name} さんは留年していません。")
-        return redirect("manager:user_detail", user_id=user_id)
-
-    # 取り消すと卒業日が過ぎてしまう場合は止める（翌日に無効化されるべき状態になるため）
-    new_graduation = student.graduation_date.replace(year=student.graduation_date.year - 1)
-    if new_graduation < timezone.localdate():
-        messages.error(
-            request,
-            f"取り消すと卒業日（{new_graduation:%Y/%m/%d}）が過ぎてしまうため取り消せません。",
-        )
-        return redirect("manager:user_detail", user_id=user_id)
-
-    # 0未満にならないよう条件付きで DB 側で減算する
-    updated = Student.objects.filter(pk=student.pk, graduation_extension__gt=0).update(
-        graduation_extension=F("graduation_extension") - 1
-    )
-    if not updated:
-        messages.error(request, f"{student.student_name} さんは留年していません。")
-        return redirect("manager:user_detail", user_id=user_id)
-
-    student.refresh_from_db(fields=["graduation_extension"])
-    messages.success(
-        request,
-        f"{student.student_name} さんの留年を取り消しました。"
-        f"卒業日は {student.graduation_date:%Y/%m/%d} になります。",
-    )
     return redirect("manager:user_detail", user_id=user_id)
 
 

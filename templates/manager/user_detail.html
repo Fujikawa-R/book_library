@@ -38,6 +38,10 @@
   .rental-row { position: relative; cursor: pointer; }
   .rental-row:hover .book-title a { text-decoration: underline !important; }
 
+  /* 卒業日の変更履歴 */
+  .graduation-panel .table td,
+  .graduation-panel .table th { white-space: nowrap; }
+
   /* 編集・無効化取消ボタン（テーマカラー） */
   .btn-theme {
     --bs-btn-bg: #2563eb;
@@ -91,11 +95,8 @@
       <span class="value">{{ student.grade }}年</span>
     </div>
     <div>
-      <span class="label">卒業年</span>
-      <span class="value" title="卒業日：{{ student.graduation_date|date:'Y/m/d' }}">{{ student.graduation_date|date:"Y" }}年</span>
-      {% if student.graduation_extension %}
-      <span class="badge text-bg-warning ms-1">留年{{ student.graduation_extension }}</span>
-      {% endif %}
+      <span class="label">卒業日</span>
+      <span class="value">{{ student.graduation_date|date:"Y/m/d" }}</span>
     </div>
     <div>
       <span class="label">氏名</span>
@@ -152,14 +153,37 @@
     {% endif %}
   </div>
 
-  {# 留年・無効化ボタン #}
+  {# 卒業日の変更履歴 #}
+  <h2 class="h6 mb-2"><i class="bi bi-clock-history me-1"></i>卒業日の変更履歴</h2>
+  <div class="rental-panel graduation-panel rounded p-3 mb-5" style="min-height: auto;">
+    {% if graduation_logs %}
+    <div class="table-responsive bg-white rounded">
+      <table class="table align-middle">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">変更日時</th>
+            <th scope="col">卒業日</th>
+            <th scope="col">変更した管理者</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in graduation_logs %}
+          <tr>
+            <td>{{ log.created_at|date:"Y/m/d H:i" }}</td>
+            <td>{{ log.graduation_before|date:"Y/m/d" }}<i class="bi bi-arrow-right mx-2"></i>{{ log.graduation_after|date:"Y/m/d" }}</td>
+            <td>{{ log.changed_by.email|default:"（削除された管理者）" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="text-center text-body-secondary py-3">卒業日の変更履歴はありません</div>
+    {% endif %}
+  </div>
+
+  {# 無効化ボタン #}
   <div class="d-flex flex-wrap justify-content-end gap-3">
-    <button type="button" class="btn btn-outline-secondary btn-lg px-4"
-            data-bs-toggle="modal" data-bs-target="#cancelExtendModal"
-            {% if student.is_deleted or not student.graduation_extension %}disabled{% endif %}>留年取消</button>
-    <button type="button" class="btn btn-secondary btn-lg px-5"
-            data-bs-toggle="modal" data-bs-target="#extendModal"
-            {% if student.is_deleted %}disabled{% endif %}>留年</button>
     {% if student.is_deleted %}
     <button type="button" class="btn btn-primary btn-theme btn-lg px-4"
             data-bs-toggle="modal" data-bs-target="#reactivateModal">無効化取消</button>
@@ -199,57 +223,17 @@
             {{ form.enrollment_year }}
             {% for error in form.enrollment_year.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
           </div>
-          <div class="small text-body-secondary">学年と卒業年は、入学年と学科から自動で計算されます。</div>
+          <div class="mb-3">
+            <label for="{{ form.graduation_date.id_for_label }}" class="form-label">卒業日</label>
+            <div style="max-width: 12rem;">{{ form.graduation_date }}</div>
+            {% for error in form.graduation_date.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+            <div class="form-text">空欄にすると、入学年と学科の修業年限から計算した日（3/31）になります。</div>
+          </div>
+          <div class="small text-body-secondary">学年は入学年から自動で計算されます。卒業日の翌日にアカウントが無効化されます。</div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
           <button type="submit" class="btn btn-primary btn-theme">保存</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  {# 留年の確認モーダル #}
-  <div class="modal fade" id="extendModal" tabindex="-1" aria-labelledby="extendModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <form method="post" action="{% url 'manager:user_extend_graduation' user_id=student.user_id %}" class="modal-content">
-        {% csrf_token %}
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="extendModalLabel">留年</h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
-        </div>
-        <div class="modal-body">
-          {{ student.student_name }} さんの卒業年を1年延長します。よろしいですか？
-          <div class="small text-body-secondary mt-2">
-            現在の卒業日：{{ student.graduation_date|date:"Y/m/d" }}
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
-          <button type="submit" class="btn btn-primary">留年させる</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  {# 留年取消の確認モーダル #}
-  <div class="modal fade" id="cancelExtendModal" tabindex="-1" aria-labelledby="cancelExtendModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <form method="post" action="{% url 'manager:user_cancel_extension' user_id=student.user_id %}" class="modal-content">
-        {% csrf_token %}
-        <div class="modal-header">
-          <h2 class="modal-title fs-5" id="cancelExtendModalLabel">留年取消</h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
-        </div>
-        <div class="modal-body">
-          {{ student.student_name }} さんの留年を1年分取り消します。よろしいですか？
-          <div class="small text-body-secondary mt-2">
-            現在の卒業日：{{ student.graduation_date|date:"Y/m/d" }}（留年{{ student.graduation_extension }}年）
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
-          <button type="submit" class="btn btn-primary">取り消す</button>
         </div>
       </form>
     </div>
@@ -301,6 +285,34 @@
 {% endblock content %}
 
 {% block script %}
+{{ course_years|json_script:"course-years" }}
+<script>
+  // 編集モーダルで学科・入学年を変えたら、卒業日の年も同じだけずらす（月日はそのまま）
+  (function () {
+    const courseYears = JSON.parse(document.getElementById("course-years").textContent);
+    const dept = document.getElementById("{{ form.department.id_for_label }}");
+    const enroll = document.getElementById("{{ form.enrollment_year.id_for_label }}");
+    const grad = document.getElementById("{{ form.graduation_date.id_for_label }}");
+    const standard = function () {
+      const year = parseInt(enroll.value, 10);
+      return Number.isNaN(year) ? null : year + (courseYears[dept.value] || 0);
+    };
+    let last = standard();
+    const update = function () {
+      const now = standard();
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(grad.value);
+      if (now !== null && last !== null && m) {
+        const year = Number(m[1]) + (now - last);
+        const lastDay = new Date(year, Number(m[2]), 0).getDate();  // 2/29 → 平年は 2/28
+        const day = Math.min(Number(m[3]), lastDay);
+        grad.value = year + "-" + m[2] + "-" + String(day).padStart(2, "0");
+      }
+      if (now !== null) last = now;
+    };
+    dept.addEventListener("change", update);
+    enroll.addEventListener("change", update);
+  })();
+</script>
 {% if form.errors %}
 <script>
   // 入力エラーがあるときは編集モーダルを開いた状態で表示する

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django import forms
 from django.db.models import Q
 from django.utils import timezone
@@ -7,9 +9,21 @@ from library.models import NoticeClass, NoticeDate
 
 
 class StudentForm(forms.ModelForm):
-    """生徒情報（学籍番号・氏名・学科・入学年）の編集フォーム。"""
+    """生徒情報（学籍番号・氏名・学科・入学年・卒業日）の編集フォーム。
+
+    卒業日は Student.graduation_on に保存する。標準の卒業日（入学年 + 修業年限 + 延長 の3/31）と
+    同じなら空にして、学科や入学年を変えたときに標準の卒業日に追従させる
+    （保存する値は cleaned_data["graduation_on"] に入れる）。
+    """
 
     ENROLLMENT_YEAR_MIN = 2000  # 新規登録（phone.views）と同じ
+    GRADUATION_YEARS_MAX = 10  # 卒業日は入学年の4月2日〜入学年 + 10年の12月31日
+
+    graduation_date = forms.DateField(
+        label="卒業日", required=False,
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}, format="%Y-%m-%d"),
+        error_messages={"invalid": "卒業日は正しい日付で入力してください。"},
+    )
 
     class Meta:
         model = Student
@@ -34,6 +48,8 @@ class StudentForm(forms.ModelForm):
         self.fields["enrollment_year"].widget.attrs.update({
             "min": self.ENROLLMENT_YEAR_MIN, "max": timezone.localdate().year,
         })
+        if self.instance.pk:
+            self.initial.setdefault("graduation_date", self.instance.graduation_date)
 
     def full_clean(self):
         super().full_clean()
@@ -55,18 +71,41 @@ class StudentForm(forms.ModelForm):
         cleaned = super().clean()
         department = cleaned.get("department")
         year = cleaned.get("enrollment_year")
-        changed = {"department", "enrollment_year"} & set(self.changed_data)
+        graduation = cleaned.get("graduation_date")
+        if not (department and year) or "graduation_date" in self.errors:
+            return cleaned
+
+        standard = Student(
+            department=department, enrollment_year=year,
+            graduation_extension=self.instance.graduation_extension,
+        ).standard_graduation_date
+        if graduation is None:
+            graduation = standard  # 空欄なら標準の卒業日にする
+        elif not date(year, 4, 1) < graduation <= date(year + self.GRADUATION_YEARS_MAX, 12, 31):
+            self.add_error(
+                "graduation_date",
+                f"卒業日は{year}/04/02〜{year + self.GRADUATION_YEARS_MAX}/12/31の間で入力してください。",
+            )
+            return cleaned
+
         # 有効な生徒の卒業日が過去になる変更は止める（次の自動処理で無効化されてしまうため）
-        if department and year and changed and self.instance.user.is_active:
-            graduation = Student(
-                department=department, enrollment_year=year,
-                graduation_extension=self.instance.graduation_extension,
-            ).graduation_date
-            if graduation < timezone.localdate():
+        if (
+            graduation != self.instance.graduation_date
+            and graduation < timezone.localdate()
+            and self.instance.user.is_active
+        ):
+            if cleaned.get("graduation_date") is None:
                 self.add_error(
                     "enrollment_year",
                     f"この学科と入学年では卒業日（{graduation:%Y/%m/%d}）が過ぎてしまいます。",
                 )
+            else:
+                self.add_error(
+                    "graduation_date", f"卒業日（{graduation:%Y/%m/%d}）が過ぎてしまいます。"
+                )
+            return cleaned
+
+        cleaned["graduation_on"] = None if graduation == standard else graduation
         return cleaned
 
 
