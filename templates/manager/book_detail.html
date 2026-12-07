@@ -7,8 +7,6 @@
   .copies-group { max-width: 220px; }
   .tag-panel { background: #dcdcdc; }
   .tag-row { background: #fff; }
-  .book-field[readonly],
-  .tag-name-field[readonly] { background-color: var(--bs-secondary-bg); cursor: default; }
   .tag-grid {
     display: grid;
     grid-template-columns: 2rem minmax(5rem, 1fr) minmax(8rem, 1.5fr) auto;
@@ -16,16 +14,10 @@
     column-gap: .75rem;
   }
   .tag-grid-head { font-size: .9rem; }
-  /* 編集モード中はタグ名も押せることが分かるようにする */
-  .tag-panel.editing .tag-name-label { cursor: pointer; user-select: none; }
-  /* 編集モード以外は「新しいタグ名」カラムを隠す */
-  .tag-panel:not(.editing) .tag-new { display: none; }
-  .tag-panel:not(.editing) .tag-grid {
-    grid-template-columns: 2rem minmax(5rem, 1fr) auto;
-  }
+  /* タグ名を押してもチェックできることが分かるようにする */
+  .tag-name-label { cursor: pointer; user-select: none; }
   @media (max-width: 575.98px) {
-    .tag-grid,
-    .tag-panel:not(.editing) .tag-grid {
+    .tag-grid {
       grid-template-columns: 2rem 1fr;
       row-gap: .5rem;
     }
@@ -68,18 +60,18 @@
     <div class="mb-3">
       <label for="id_title" class="form-label mb-1">タイトル</label>
       <input type="text" class="form-control form-control-lg book-field" id="id_title"
-             name="title" value="{{ book.title }}" required readonly>
+             name="title" value="{{ book.title }}" required>
     </div>
     <div class="mb-3">
       <label for="id_author" class="form-label mb-1">著者名</label>
       <input type="text" class="form-control form-control-lg book-field" id="id_author"
-             name="author" value="{{ book.author }}" required readonly>
+             name="author" value="{{ book.author }}" required>
     </div>
     <div class="mb-4">
       <label for="id_total_copies" class="form-label mb-1">冊数</label>
       <div class="input-group input-group-lg copies-group">
         <input type="number" class="form-control book-field" id="id_total_copies"
-               name="total_copies" value="{{ book.total_copies }}" min="0" required readonly>
+               name="total_copies" value="{{ book.total_copies }}" min="0" required>
         <span class="input-group-text">冊</span>
       </div>
     </div>
@@ -88,13 +80,13 @@
     <div class="mb-4">
       <div class="d-flex align-items-center gap-2 mb-1">
         <label for="id_description" class="form-label mb-0">概要</label>
-        <button type="button" id="fetch-description-btn" class="btn btn-outline-primary btn-sm ms-auto edit-only d-none">
+        <button type="button" id="fetch-description-btn" class="btn btn-outline-primary btn-sm ms-auto">
           <i class="bi bi-cloud-download"></i> openBDから取得
         </button>
       </div>
       <textarea class="form-control book-field" id="id_description" name="description" rows="5"
-                maxlength="2000" readonly
-                placeholder="概要は登録されていません。「編集」を押してから、入力するか「openBDから取得」を押してください。">{{ book.description }}</textarea>
+                maxlength="2000"
+                placeholder="概要は登録されていません。入力するか「openBDから取得」を押してください。">{{ book.description }}</textarea>
       <div id="description-status" class="form-text"></div>
     </div>
 
@@ -104,9 +96,9 @@
       {% comment %} <button type="submit" name="action" value="bulk_edit"
               class="btn btn-secondary btn-sm needs-edit" disabled>一括編集</button> {% endcomment %}
       <button type="submit" name="action" value="bulk_delete"
-              class="btn btn-secondary btn-sm edit-only d-none"
+              class="btn btn-secondary btn-sm"
               onclick="return confirm('選択したタグをすべて削除します。よろしいですか？');">一括削除</button>
-      <button type="button" id="add-tag-row-btn" class="btn btn-primary btn-sm ms-auto edit-only d-none">
+      <button type="button" id="add-tag-row-btn" class="btn btn-primary btn-sm ms-auto">
         <i class="bi bi-plus-lg"></i> タグを追加
       </button>
     </div>
@@ -114,8 +106,8 @@
     <div class="tag-panel rounded p-3 mb-4">
       <div class="tag-grid tag-grid-head px-3 pb-2">
         <div>
-          <input class="form-check-input needs-edit" type="checkbox" id="select-all"
-                 disabled aria-label="すべてのタグを選択">
+          <input class="form-check-input" type="checkbox" id="select-all"
+                 aria-label="すべてのタグを選択">
         </div>
         <div>タグ名</div>
         <div class="tag-new">新しいタグ名</div>
@@ -126,24 +118,32 @@
         {% for tag in tags %}
         <div class="tag-row tag-grid border rounded px-3 py-2">
           <div>
-            <input class="form-check-input tag-check needs-edit" type="checkbox"
-                   name="selected_tags" value="{{ tag.pk }}" disabled
+            <input class="form-check-input tag-check" type="checkbox"
+                   name="selected_tags" value="{{ tag.pk }}"
                    id="tag-check-{{ tag.pk }}">
           </div>
           {# タグ名を押してもチェックできるように label にする #}
           <label class="tag-name-label text-break" for="tag-check-{{ tag.pk }}">{{ tag.name }}</label>
           <div class="tag-new">
             <input type="text" class="form-control form-control-sm tag-name-field"
-                   name="new_name_{{ tag.pk }}" value="{{ tag.name }}" readonly
+                   name="new_name_{{ tag.pk }}" value="{{ tag.name }}"
                    aria-label="{{ tag.name }}の新しいタグ名">
           </div>
           <div class="tag-actions d-flex gap-1">
             {% comment %} <button type="submit" name="edit_tag" value="{{ tag.pk }}"
                     class="btn btn-outline-primary btn-sm needs-edit" disabled>編集</button> {% endcomment %}
             <button type="submit" name="delete_tag" value="{{ tag.pk }}"
-                    class="btn btn-outline-danger btn-sm edit-only d-none"
+                    class="btn btn-outline-danger btn-sm"
                     onclick="return confirm('タグ「{{ tag.name|escapejs }}」を削除します。よろしいですか？');">削除</button>
           </div>
+        </div>
+        {% empty %}
+
+        <div class="tag-row tag-grid border rounded px-3 py-3 text-muted">
+          <div></div>
+          <div class="text-center">タグは登録されていません</div>
+          <div></div>
+          <div></div>
         </div>
         {% endfor %}
       </div>
@@ -166,8 +166,7 @@
     </template>
 
     {# 下部ボタン #}
-    <div class="d-flex justify-content-between">
-      <button type="button" id="edit-book-btn" class="btn btn-secondary btn-lg px-5">編集</button>
+    <div class="d-flex justify-content-end">
       <button type="submit" name="action" value="save"
               class="btn btn-primary btn-lg px-5 fw-bold shadow-sm">
         <i class="bi bi-check-lg"></i> 保存
@@ -207,53 +206,9 @@
 </main>
 
 <script>
-  // 編集ボタンでタイトル・著者名を編集可能にする
+  // Enterで別の送信ボタン（一括削除など）が押されないようにする
   (function () {
-    var btn = document.getElementById('edit-book-btn');
-    // タイトル・著者名・既存タグの新しいタグ名が対象
-    var fields = document.querySelectorAll('.book-field, .tag-name-field');
-    var needsEdit = document.querySelectorAll('.needs-edit');
-    // 編集モード中だけ表示するボタン（一括削除・タグを追加・削除）
-    var editOnly = document.querySelectorAll('.edit-only');
-    // 「新しいタグ名」カラムの表示切替は .editing クラスで行う
-    var tagPanel = document.querySelector('.tag-panel');
-    if (!btn) return;
-    var editing = false;
-    var originals = Array.prototype.map.call(fields, function (f) { return f.value; });
-
-    btn.addEventListener('click', function () {
-      editing = !editing;
-      if (editing) {
-        // 編集モード開始
-        fields.forEach(function (f) { f.removeAttribute('readonly'); });
-        needsEdit.forEach(function (b) { b.disabled = false; });
-        editOnly.forEach(function (b) { b.classList.remove('d-none'); });
-        tagPanel.classList.add('editing');
-        fields[0].focus();
-        btn.textContent = '編集中';
-        btn.classList.replace('btn-secondary', 'btn-primary');
-      } else {
-        // 編集モード終了（変更は破棄して元の値に戻す）
-        fields.forEach(function (f, i) {
-          f.value = originals[i];
-          f.setAttribute('readonly', '');
-        });
-        needsEdit.forEach(function (b) {
-          b.disabled = true;
-          // チェックボックスは選択も解除する
-          if (b.type === 'checkbox') b.checked = false;
-        });
-        editOnly.forEach(function (b) { b.classList.add('d-none'); });
-        tagPanel.classList.remove('editing');
-        // 未保存の追加タグ行も破棄する
-        document.querySelectorAll('.new-tag-row').forEach(function (r) { r.remove(); });
-        btn.textContent = '編集';
-        btn.classList.replace('btn-primary', 'btn-secondary');
-      }
-    });
-
-    // Enterで別の送信ボタン（一括削除など）が押されないようにする
-    fields.forEach(function (f) {
+    document.querySelectorAll('.book-field, .tag-name-field').forEach(function (f) {
       f.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && f.tagName !== 'TEXTAREA') e.preventDefault();  // 概要の欄は改行できるように
       });
@@ -261,7 +216,7 @@
   })();
 </script>
 <script>
-  // 概要を openBD から取得して入れる（編集モード中だけ押せる）
+  // 概要を openBD から取得して入れる
   (function () {
     var btn = document.getElementById('fetch-description-btn');
     var area = document.getElementById('id_description');
