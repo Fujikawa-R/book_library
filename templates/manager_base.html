@@ -254,6 +254,7 @@
   {% url 'manager:notice_list' as notice_url %}
   {% url 'manager:regular_notice_list' as regular_notice_url %}
   {% url 'manager:site_setting' as site_setting_url %}
+  {% url 'manager:admin_list' as admin_list_url %}
   {% url 'manager:admin_signup' as admin_signup_url %}
 
   <select class="app-header__select" onchange="if (this.value) location.href = this.value;">
@@ -265,6 +266,7 @@
     <option value="{{ notice_url }}" {% if notice_url in request.path %}selected{% endif %}>通知管理</option>
     <option value="{{ regular_notice_url }}" {% if regular_notice_url in request.path %}selected{% endif %}>通知内容・送信設定</option>
     <option value="{{ site_setting_url }}" {% if site_setting_url in request.path %}selected{% endif %}>システム設定</option>
+    <option value="{{ admin_list_url }}" {% if admin_list_url in request.path %}selected{% endif %}>管理者一覧</option>
     <option value="{{ admin_signup_url }}" {% if admin_signup_url in request.path %}selected{% endif %}>アカウント作成</option>
   </select>
 </div>

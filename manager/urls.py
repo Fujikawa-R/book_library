@@ -44,5 +44,6 @@ urlpatterns = [
     # システム設定
     path("settings/", views.site_setting, name="site_setting"),
     # 管理者・貸借用PCのアカウント作成
+    path("admins/", views.admin_list, name="admin_list"),
     path("admin-signup/", views.admin_signup, name="admin_signup"),
 ]
