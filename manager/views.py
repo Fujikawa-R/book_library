@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from datetime import date, timedelta
 from urllib.parse import urlencode
 
@@ -1389,6 +1390,35 @@ def site_setting(request):
         "default_shortcut": DEFAULT_LENDER_LOGOUT_SHORTCUT,
         "shortcut_help_text": SiteSetting._meta.get_field("lender_logout_shortcut").help_text,
     })
+
+@admin_required
+def admin_list(request):
+    """管理者アカウントの一覧。有効・無効の切り替えと、メールアドレスでの検索ができる。"""
+    User = get_user_model()
+
+    # mode: "" = 通常（有効な管理者） / "inactive" = 無効化された管理者
+    mode = "inactive" if request.GET.get("mode") == "inactive" else ""
+    keyword = request.GET.get("q", "").strip()
+
+    # 管理者だけを出す（生徒・貸借PCは含めない）
+    accounts = User.objects.filter(role=User.Role.ADMIN, is_active=(mode != "inactive"))
+    if keyword:
+        accounts = accounts.filter(email__icontains=keyword)
+    accounts = accounts.order_by("-created_at", "-id")
+
+    page_obj = Paginator(accounts, USER_PER_PAGE).get_page(request.GET.get("page"))
+
+    # ページ送りで条件を引き継ぐためのクエリ（空の値は省く）
+    params = {"mode": mode, "q": keyword}
+    params = {k: v for k, v in params.items() if v}
+
+    return render(request, "manager/admin_list.html", {
+        "page_obj": page_obj,
+        "mode": mode,
+        "keyword": keyword,
+        "base_query": urlencode(params),
+    })
+
 
 @admin_required
 @require_http_methods(["GET", "POST"])

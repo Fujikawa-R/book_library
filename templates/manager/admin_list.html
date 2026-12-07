@@ -1,0 +1,156 @@
+{% extends "manager_base.html" %}
+
+{% block title %}管理者一覧{% endblock title %}
+
+{% block style %}
+<style>
+    body {
+        background-color: #ffffff;
+    }
+
+    .account-list .list-group-item:hover {
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    .account-icon {
+        width: 1.5rem;
+        text-align: center;
+        flex-shrink: 0;
+    }
+
+    .account-name {
+        color: var(--bs-body-color);
+        font-weight: 500;
+    }
+
+    .account-dates {
+        font-size: 0.85rem;
+        color: var(--bs-secondary-color);
+        white-space: nowrap;
+        line-height: 1.5;
+    }
+
+    /* スマホでは日付を名前の下に回す */
+    @media (max-width: 576px) {
+        .account-list .list-group-item {
+            flex-wrap: wrap;
+            row-gap: .25rem !important;
+        }
+        .account-list .list-group-item > .min-w-0 {
+            flex: 1 1 0;
+        }
+        .account-list .account-dates {
+            width: 100%;
+            padding-left: 2.5rem;  /* アイコン（1.5rem）＋すき間（1rem）の分ずらして名前とそろえる */
+            text-align: left !important;
+            white-space: normal;
+        }
+    }
+</style>
+{% endblock style %}
+
+
+{% block content %}
+<div class="page-container">
+
+    <div class="page-header">
+        <h1 class="page-title"><i class="bi bi-person-gear"></i>管理者一覧</h1>
+        <a href="{% url 'manager:admin_signup' %}" class="btn btn-primary">
+            <i class="bi bi-plus-lg me-1"></i>アカウント作成
+        </a>
+    </div>
+
+    <!-- 検索 -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <form method="get" class="input-group">
+                <input type="search" name="q" value="{{ keyword }}"
+                       class="form-control"
+                       placeholder="メールアドレスで検索"
+                       aria-label="管理者を検索">
+                <input type="hidden" name="mode" value="{{ mode }}">
+                <button class="btn btn-outline-secondary" type="submit">
+                    <i class="bi bi-search"></i> 検索
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 管理者一覧 -->
+    <div class="card shadow-sm border-0">
+
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+            <span class="text-body-secondary small">{{ page_obj.paginator.count }} 件</span>
+
+            <!-- 有効 / 無効の切り替え -->
+            {% if mode %}
+                <a href="?q={{ keyword|urlencode }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-person-check me-1"></i>有効な管理者を見る
+                </a>
+            {% else %}
+                <a href="?mode=inactive&q={{ keyword|urlencode }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-person-slash me-1"></i>無効な管理者を見る
+                </a>
+            {% endif %}
+        </div>
+
+        <ul class="list-group list-group-flush account-list">
+            {% for account in page_obj %}
+                <li class="list-group-item d-flex align-items-center gap-3 py-3">
+                    <span class="account-icon">
+                        <i class="bi bi-person-badge fs-5 text-primary"></i>
+                    </span>
+
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="account-name fs-5 text-break">
+                            {{ account.email }}
+                            {% if account.pk == request.user.pk %}
+                                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">自分</span>
+                            {% endif %}
+                            {% if mode %}
+                                <span class="badge rounded-pill text-bg-secondary ms-1">無効</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="account-dates text-end">
+                        登録日：{{ account.created_at|date:"Y/n/j" }}<br>
+                        最終ログイン：{% if account.last_login %}{{ account.last_login|date:"Y/n/j H:i" }}{% else %}—{% endif %}
+                    </div>
+                </li>
+            {% empty %}
+                <li class="list-group-item text-center text-body-secondary py-5">
+                    <i class="bi bi-search fs-2 d-block mb-2"></i>
+                    {% if keyword %}該当する管理者がいません{% elif mode %}無効な管理者はいません{% else %}登録されている管理者がいません{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        <!-- ページネーション -->
+        <div class="card-footer bg-white py-3">
+            <nav aria-label="管理者一覧ページ">
+                <ul class="pagination justify-content-center mb-0">
+                    <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                        {% if page_obj.has_previous %}
+                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.previous_page_number }}">&laquo; 前へ</a>
+                        {% else %}
+                            <span class="page-link">&laquo; 前へ</span>
+                        {% endif %}
+                    </li>
+                    <li class="page-item disabled">
+                        <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                    </li>
+                    <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                        {% if page_obj.has_next %}
+                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.next_page_number }}">次へ &raquo;</a>
+                        {% else %}
+                            <span class="page-link">次へ &raquo;</span>
+                        {% endif %}
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+    </div>
+</div>
+{% endblock content %}
