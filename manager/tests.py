@@ -1,9 +1,12 @@
+from datetime import date, timedelta
+
 from django.test import TestCase
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 
-from accounts.models import Department, Student, User
+from accounts.models import Department, GraduationDateLog, Student, User
 from library.models import NoticeClass, NoticeDate
+from manager.forms import StudentForm
 
 
 class RegularNoticeDetailTests(TestCase):
@@ -641,3 +644,157 @@ class NoticePlaceholderChipTests(TestCase):
             names = [n for n, _ in notices.placeholders_for(nc)]
             nc.text = "".join("{%s}" % n for n in names)
             self.assertNotIn("{", notices._render(nc, **{n: values[n] for n in names}))
+class GraduationDateEditTests(TestCase):
+    """ユーザー詳細の編集で卒業日（年月日）を直接変更する。変更すると履歴が残る。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.year = timezone.localdate().year
+        self.dept = Department.objects.create(name="学科A", course_years=2)
+        self.other = Department.objects.create(name="学科B", course_years=4)
+        user = User.objects.create_user(email="4250001@morijyobi.ac.jp", password="x")
+        self.student = Student.objects.create(
+            user=user, student_no="4250001", student_name="生徒一", department=self.dept, enrollment_year=self.year,
+        )
+        self.standard = date(self.year + 2, 3, 31)  # 入学年 + 修業年限 の3/31
+        self.url = reverse("manager:user_edit", args=[user.pk])
+        self.detail = reverse("manager:user_detail", args=[user.pk])
+
+    def post(self, **kwargs):
+        data = {
+            "student_no": "4250001", "student_name": "生徒一",
+            "department": self.dept.pk, "enrollment_year": self.year,
+            "graduation_date": self.standard.isoformat(), **kwargs,
+        }
+        return self.client.post(self.url, data)
+
+    def reload(self):
+        self.student.refresh_from_db()
+        return self.student
+
+    def test_form_shows_current_graduation_date(self):
+        Student.objects.filter(pk=self.student.pk).update(graduation_on=date(self.year + 2, 9, 30))
+        res = self.client.get(self.detail)
+        self.assertContains(res, f'name="graduation_date" value="{self.year + 2}-09-30"')
+        self.assertContains(res, f"{self.year + 2}/09/30")
+
+    def test_change_graduation_date_records_log(self):
+        new = date(self.year + 2, 9, 30)
+        res = self.post(graduation_date=new.isoformat())
+        self.assertRedirects(res, self.detail)
+        s = self.reload()
+        self.assertEqual((s.graduation_on, s.graduation_date), (new, new))
+        log = GraduationDateLog.objects.get()
+        self.assertEqual((log.student, log.changed_by), (self.student, self.admin))
+        self.assertEqual((log.graduation_before, log.graduation_after), (self.standard, new))
+
+    def test_history_is_shown_on_detail(self):
+        self.post(graduation_date=f"{self.year + 3}-03-31")
+        self.post(graduation_date=f"{self.year + 2}-09-30")
+        res = self.client.get(self.detail)
+        self.assertContains(res, "卒業日の変更履歴")
+        self.assertContains(res, "admin@morijyobi.ac.jp")
+        content = res.content.decode()
+        # 新しい順（2回目の変更 → 1回目の変更）
+        self.assertLess(
+            content.index(f"{self.year + 3}/03/31<i"), content.index(f"{self.standard:%Y/%m/%d}<i")
+        )
+        self.assertNotContains(res, "留年")
+
+    def test_no_history(self):
+        self.assertContains(self.client.get(self.detail), "卒業日の変更履歴はありません")
+
+    def test_standard_date_is_stored_as_empty(self):
+        # 標準の卒業日に戻すと、学科・入学年の変更に追従する状態に戻る
+        Student.objects.filter(pk=self.student.pk).update(graduation_on=date(self.year + 2, 9, 30))
+        self.post()
+        self.assertIsNone(self.reload().graduation_on)
+        self.assertEqual(GraduationDateLog.objects.count(), 1)
+
+    def test_blank_means_standard(self):
+        Student.objects.filter(pk=self.student.pk).update(graduation_on=date(self.year + 2, 9, 30))
+        self.post(graduation_date="")
+        s = self.reload()
+        self.assertEqual((s.graduation_on, s.graduation_date), (None, self.standard))
+
+    def test_graduation_extension_is_kept_in_standard(self):
+        Student.objects.filter(pk=self.student.pk).update(graduation_extension=1)
+        res = self.client.get(self.detail)
+        self.assertContains(res, f'value="{self.year + 3}-03-31"')
+
+    def test_no_change_has_no_log(self):
+        res = self.client.post(self.url, {
+            "student_no": "4250001", "student_name": "生徒一",
+            "department": self.dept.pk, "enrollment_year": self.year,
+            "graduation_date": self.standard.isoformat(),
+        }, follow=True)
+        self.assertContains(res, "変更はありません。")
+        self.assertFalse(GraduationDateLog.objects.exists())
+
+    def test_name_change_keeps_graduation_and_has_no_log(self):
+        custom = date(self.year + 2, 9, 30)
+        Student.objects.filter(pk=self.student.pk).update(graduation_on=custom)
+        self.post(student_name="改名", graduation_date=custom.isoformat())
+        s = self.reload()
+        self.assertEqual((s.student_name, s.graduation_on), ("改名", custom))
+        self.assertFalse(GraduationDateLog.objects.exists())
+
+    def test_department_change_keeps_entered_graduation_date(self):
+        # 学科を変えても、入力した卒業日がそのまま卒業日になる
+        self.post(department=self.other.pk)
+        s = self.reload()
+        self.assertEqual((s.department, s.graduation_date), (self.other, self.standard))
+        self.assertFalse(GraduationDateLog.objects.exists())
+
+    def test_invalid_dates_are_rejected(self):
+        too_late = date(self.year + StudentForm.GRADUATION_YEARS_MAX + 1, 1, 1)
+        for value, text in [
+            (f"{self.year}-04-01", "卒業日は"),
+            (too_late.isoformat(), "卒業日は"),
+            ("2030-02-30", "正しい日付"),
+        ]:
+            with self.subTest(value=value):
+                res = self.post(graduation_date=value)
+                self.assertIn("graduation_date", res.context["form"].errors)
+                self.assertContains(res, text)
+                self.assertContains(res, 'getElementById("editModal")')
+        self.assertIsNone(self.reload().graduation_on)
+        self.assertFalse(GraduationDateLog.objects.exists())
+
+    def test_past_graduation_is_rejected_for_active_user(self):
+        Student.objects.filter(pk=self.student.pk).update(enrollment_year=self.year - 3)
+        yesterday = timezone.localdate() - timedelta(days=1)
+        res = self.post(enrollment_year=self.year - 3, graduation_date=yesterday.isoformat())
+        self.assertContains(res, "が過ぎてしまいます。")
+        self.assertIn("graduation_date", res.context["form"].errors)
+        self.assertIsNone(self.reload().graduation_on)
+
+    def test_today_is_allowed(self):
+        Student.objects.filter(pk=self.student.pk).update(enrollment_year=self.year - 3)
+        today = timezone.localdate()
+        self.assertRedirects(self.post(enrollment_year=self.year - 3, graduation_date=today.isoformat()), self.detail)
+        self.assertEqual(self.reload().graduation_date, today)
+
+    def test_past_graduation_allowed_for_inactive_user(self):
+        User.objects.filter(pk=self.student.user_id).update(is_active=False)
+        past = date(self.year - 1, 3, 31)
+        res = self.post(enrollment_year=self.year - 3, graduation_date=past.isoformat())
+        self.assertRedirects(res, self.detail)
+        self.assertEqual(self.reload().graduation_date, past)
+
+    def test_custom_date_is_used_for_deactivation(self):
+        from accounts.graduation import deactivate_graduates
+        custom = date(self.year + 2, 9, 30)
+        Student.objects.filter(pk=self.student.pk).update(graduation_on=custom)
+        self.assertEqual(deactivate_graduates(today=custom, dry_run=True), [])
+        self.assertEqual(deactivate_graduates(today=date(self.year + 2, 10, 1), dry_run=True), [self.student])
+
+    def test_old_extend_urls_are_gone(self):
+        res = self.client.post(f"/manager/users/{self.student.user_id}/extend/")
+        self.assertEqual(res.status_code, 404)
+
+    def test_non_admin_is_forbidden(self):
+        self.client.force_login(self.student.user)
+        self.assertEqual(self.post(graduation_date=f"{self.year + 3}-03-31").status_code, 403)
+        self.assertIsNone(self.reload().graduation_on)

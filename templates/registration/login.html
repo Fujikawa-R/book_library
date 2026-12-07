@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>yom yom | ログイン</title>
-    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}?v=4">
     <link rel="stylesheet" href="{% static 'css/phone/password_reset.css' %}">
 </head>
 <body>
@@ -35,6 +35,15 @@
 
             <div class="login-card">
                 <h2>ログイン</h2>
+
+                {# 新規登録のあとなどのお知らせ #}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="{% if message.tags == 'success' %}success-message{% elif message.tags == 'warning' %}warning-message{% else %}error-message{% endif %}" role="status">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
 
                 {% if form.non_field_errors %}
                     <div class="error-message">
@@ -92,5 +101,7 @@
     </div>
 </main>
 
+<!-- パスワード入力欄に表示／非表示ボタンを付ける -->
+<script src="{% static 'js/password_toggle.js' %}"></script>
 </body>
 </html>

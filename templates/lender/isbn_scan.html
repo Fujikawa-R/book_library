@@ -83,10 +83,19 @@ try {
 sessionStorage.removeItem(STORAGE_KEY);
 render();
 
+// 全角数字を半角数字に変換
+function toHalfWidth(str) {
+  return str.replace(/[０-９]/g, s =>
+    String.fromCharCode(s.charCodeAt(0) - 0xFEE0)
+  );
+}
+
 async function addBook(raw) {
   if (busy) return;
   input.value = "";
-  const code = raw.replace(/[-\s]/g, "");
+  const code = toHalfWidth(raw)
+  .replace(/[－ー−-]/g, "")
+  .replace(/\s/g, "");
   if (!/^(\d{13}|\d{9}[\dXx])$/.test(code)) {
     show("ISBNは10桁または13桁で入力してください");
     return;

@@ -184,6 +184,94 @@ body {
     font-size: 13px;
 }
 
+.success-message {
+    padding: 12px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    background-color: #f0fdf4;
+    color: #15803d;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* 入力欄の下の小さな説明 */
+.field-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #64748b;
+}
+
+/* 新規登録の確認ポップアップ（学籍番号と入学年が合わないとき） */
+.confirm-dialog {
+    width: calc(100% - 32px);
+    max-width: 380px;
+    padding: 24px 20px 20px;
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    color: #1e293b;
+}
+
+.confirm-dialog::backdrop {
+    background-color: rgba(15, 23, 42, 0.45);
+}
+
+.confirm-dialog h3 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.confirm-dialog p {
+    margin: 0 0 8px;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #475569;
+}
+
+.confirm-dialog .confirm-dialog-question {
+    margin-bottom: 20px;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.confirm-dialog-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.confirm-dialog-actions button {
+    flex: 1;
+    min-height: 46px;
+    border: none;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.confirm-no {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+.confirm-yes {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+.warning-message {
+    padding: 12px;
+    margin-bottom: 20px;
+    border-radius: 8px;
+    background-color: #fffbeb;
+    color: #b45309;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
 .error-message p {
     margin: 0;
 }

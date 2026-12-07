@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Department, Student, TransactionQR, User
+from .models import Department, GraduationDateLog, Student, TransactionQR, User
 
 
 class StudentInline(admin.StackedInline):
@@ -34,3 +34,4 @@ class StudentAdmin(admin.ModelAdmin):
 
 admin.site.register(Department)
 admin.site.register(TransactionQR)
+admin.site.register(GraduationDateLog)

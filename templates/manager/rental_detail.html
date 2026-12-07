@@ -87,8 +87,10 @@
                 <i class="bi bi-arrow-left me-1"></i>通知詳細に戻る
             </a>
             {% endif %}
-            <a href="{% url 'manager:rental_list' %}" class="btn btn-outline-secondary">
-                <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+            {# 普段は貸出一覧へ。通知一覧から開いたときは、下のスクリプトで通知一覧向けに切り替える #}
+            <a href="{% url 'manager:rental_list' %}" class="btn btn-outline-primary" id="list-back"
+               data-notice-list="{% url 'manager:notice_list' %}">
+                <i class="bi bi-arrow-left me-1"></i>貸出一覧に戻る
             </a>
         </div>
     </div>
@@ -336,6 +338,19 @@
 
 {% block script %}
 <script>
+    // 通知一覧から開いたときは、戻るボタンの行き先と表示を通知一覧向けにする
+    (function () {
+        const link = document.getElementById("list-back");
+        const next = new URLSearchParams(location.search).get("next");
+        if (!link || !next) return;
+        const url = new URL(next, location.origin);
+        // 安全のため、このサイトの通知一覧以外のURLは使わない
+        if (url.origin !== location.origin || url.pathname !== link.dataset.noticeList) return;
+
+        link.href = url.pathname + url.search;  // ページ番号や絞り込みも元どおり
+        link.innerHTML = '<i class="bi bi-arrow-left me-1"></i>通知一覧に戻る';
+    })();
+
     (function () {
         const form = document.getElementById("notice-form");
         if (!form) return;

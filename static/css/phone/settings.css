@@ -216,6 +216,57 @@
 }
 
 /* =========================
+   閲覧中（「変更」を押す前）
+   入力欄ではなく、項目名と値を文字で並べる
+========================= */
+.setting-value {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #1e293b;
+    overflow-wrap: anywhere;
+}
+
+.setting-form:not(.editing) {
+    gap: 0;
+}
+
+.setting-form:not(.editing) .setting-actions {
+    margin-top: 20px;
+}
+
+.setting-form:not(.editing) .form-group {
+    gap: 2px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.setting-form:not(.editing) .form-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.setting-form:not(.editing) .form-group input,
+.setting-form:not(.editing) .form-group select {
+    display: none;
+}
+
+.setting-form:not(.editing) .password-mask {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #1e293b;
+    font-size: 16px;
+}
+
+/* 変更中は文字の表示を隠して入力欄を出す */
+.setting-form.editing .setting-value {
+    display: none;
+}
+
+/* =========================
    編集モード
 ========================= */
 .setting-form.editing input:not([readonly]),

@@ -4,8 +4,9 @@ from datetime import timedelta
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Avg, Q
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model, login, update_session_auth_hash
+from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -483,6 +484,12 @@ def book_detail(request, isbn):
         'review_tag_limit': REVIEW_TAG_LIMIT,
     })
 
+def student_no_matches_year(student_no, year):
+    """学籍番号の前半3桁の中に、入学年の下2桁が入っているか（例: 4250001 と 2025 → 「425」に「25」がある）。
+    合っていなくても登録はできる。新規登録画面の確認ポップアップ（templates/phone/signup.html）と同じ判定。"""
+    return str(year)[-2:] in str(student_no)[:3]
+
+
 def signup(request):
     if request.user.is_authenticated:
         return redirect("phone:login")
@@ -493,6 +500,7 @@ def signup(request):
     student_name = ""
     selected_department = ""
     admission_year = ""
+    year_confirmed = ""
 
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
@@ -502,11 +510,14 @@ def signup(request):
         admission_year = request.POST.get("admission_year", "").strip()
         password1 = request.POST.get("password1", "")
         password2 = request.POST.get("password2", "")
+        # 確認ポップアップで「はい」を押した「学籍番号:入学年」の組み合わせ
+        year_confirmed = request.POST.get("year_confirmed", "")
 
-        # メールアドレスの形式・ドメイン確認
+        # メールアドレスは学校のドメイン（@morijyobi.ac.jp）かだけ確かめる。
+        # 本人のアドレスかどうかは、下の Slack ID の取得で確かめる
         email_ok = False
         try:
-            email = normalize_student_email(email)
+            email = normalize_school_email(email)
             email_ok = True
         except ValidationError as e:
             errors.extend(e.messages)
@@ -540,13 +551,6 @@ def signup(request):
         except ValueError:
             year = None
             errors.append("入学年を入力して下さい。")
-
-        # メールアドレスと入学年の一致確認
-        if year is not None and email_ok:
-            if email_enrollment_year_suffix(email) != str(year)[-2:]:
-                errors.append(
-                    "メールアドレスの入学年と入力された入学年が一致しません"
-                )
 
         if not student_id:
             errors.append("学籍番号を入力してください。")
@@ -591,8 +595,16 @@ def signup(request):
             base_url = settings.SITE_URL or request.build_absolute_uri("/").rstrip("/")
             notices.send_welcome(student, base_url)
 
-            login(request,user)
-            return redirect("phone:mypage")
+            # 登録したらログイン画面へ（自動ではログインしない）。登録したメールアドレスとパスワードでログインしてもらう
+            messages.success(request, "登録が完了しました。登録したメールアドレスとパスワードでログインしてください。")
+            # 学籍番号と入学年が合っていないのに、確認ポップアップで「はい」を押していないとき
+            # （JavaScript が動かなかったときなど）は、ログイン画面で知らせる（登録はそのまま）
+            if not student_no_matches_year(student_id, year) and year_confirmed != f"{student_id}:{year}":
+                messages.warning(
+                    request,
+                    f"学籍番号（{student_id}）に入学年（{year}年）の下2桁「{str(year)[-2:]}」が見つかりませんでした。"
+                )
+            return redirect("phone:login")
 
     departments = Department.objects.filter(
         is_active=True
@@ -604,6 +616,7 @@ def signup(request):
         "student_name": student_name,
         "selected_department": selected_department,
         "admission_year": admission_year,
+        "year_confirmed": year_confirmed,
         "departments": departments,
     })
 
