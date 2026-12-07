@@ -114,16 +114,29 @@ class NoticeClassForm(forms.ModelForm):
 
     class Meta:
         model = NoticeClass
-        fields = ["name", "text", "target"]
+        fields = ["name", "text", "target", "is_enabled"]
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "text": forms.Textarea(attrs={"class": "form-control", "rows": 5}),
             "target": forms.Select(attrs={"class": "form-select"}),
+            "is_enabled": forms.CheckboxInput(attrs={"class": "form-check-input", "role": "switch"}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["target"].choices = [("", "定期通知にしない")] + list(NoticeClass.Target.choices)
+        # 日付が決まっていない通知（保存済みで送り先が空）は、送り先を変えさせないので項目ごと外す。
+        # フォームに項目がなければ、POST で値を送られても DB の値（空）のままになる
+        self.target_locked = bool(self.instance.pk) and not self.instance.target
+        if self.target_locked:
+            del self.fields["target"]
+            del self.fields["is_enabled"]  # ON・OFF は日付が決まっている通知だけ
+        # 日付が決まっている通知（保存済みで送り先あり）は、「定期通知にしない」を選ばせない。
+        # 選べると日付が決まっていない通知になり、上のとおり二度と送り先を戻せなくなるため。
+        # 送信を止めたいときは「定期通知を送る」を OFF にする
+        elif self.instance.pk:
+            self.fields["target"].choices = list(NoticeClass.Target.choices)
+            self.fields["target"].required = True
 
 
 def _small_number(placeholder, max_value):

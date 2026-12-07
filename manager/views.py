@@ -28,7 +28,7 @@ from django.views.decorators.http import require_http_methods
 from library import slack
 from library.shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, normalize_shortcut
 from library.models import MAX_LOANS_UPPER, AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
-from library.notices import _render as render_notice_text
+from library.notices import _render as render_notice_text, placeholders_for
 from .decorators import admin_required
 from .forms import NoticeClassForm, NoticeDateFormSet, StudentForm
 
@@ -1077,26 +1077,36 @@ def _format_notice_date(d):
 
 @admin_required
 def regular_notice_list(request):
-    """通知種別（NoticeClass）の一覧。定期通知の送り先と通知日もまとめて表示する。"""
-    only_regular = request.GET.get("filter") == "regular"
+    """通知種別（NoticeClass）の一覧。日付で送る定期通知と、それ以外の通知に分けて表示する。"""
+    notice_classes = NoticeClass.objects.for_students().prefetch_related("dates").order_by("pk")
 
-    notice_classes = NoticeClass.objects.for_students().prefetch_related("dates").order_by(
-        F("target").asc(nulls_last=True), "pk"
-    )
-    if only_regular:
-        notice_classes = notice_classes.filter(target__isnull=False)
-
-    rows = []
+    # 送り先（target）が入っているものは NoticeDate の日に送る定期通知（卒業前の返却など）。
+    # 空のものは返却期限前・貸出PCでの返却直後など、日付ではなく出来事をきっかけに送る通知
+    scheduled_rows, event_rows = [], []
     for nc in notice_classes:
         dates = sorted(nc.dates.all(), key=lambda d: (d.notice_month, d.notice_day))
-        rows.append({
+        row = {
             "notice_class": nc,
             "dates": [_format_notice_date(d) for d in dates],
-        })
+        }
+        (scheduled_rows if nc.target else event_rows).append(row)
 
     return render(request, "manager/regular_notice_list.html", {
-        "rows": rows,
-        "only_regular": only_regular,
+        "rows": scheduled_rows + event_rows,
+        "sections": [
+            {
+                "key": "scheduled", "title": "日付が決まっている通知", "icon": "bi-calendar3",
+                "description": "設定した通知日に、送り先の生徒へまとめて送る定期通知です。",
+                "empty": "日付が決まっている通知はありません。",
+                "rows": scheduled_rows,
+            },
+            {
+                "key": "event", "title": "日付が決まっていない通知", "icon": "bi-lightning-charge",
+                "description": "返却期限が近づいたときや本を返却したときなど、出来事をきっかけに送る通知です。",
+                "empty": "日付が決まっていない通知はありません。",
+                "rows": event_rows,
+            },
+        ],
     })
 
 
@@ -1130,6 +1140,7 @@ def regular_notice_add(request):
 
     return render(request, "manager/regular_notice_detail.html", {
         "notice_class": notice_class,
+        "placeholders": placeholders_for(notice_class),
         "form": form,
         "formset": formset,
         "is_new": True,
@@ -1165,11 +1176,31 @@ def regular_notice_detail(request, class_id):
 
     return render(request, "manager/regular_notice_detail.html", {
         "notice_class": notice_class,
+        "placeholders": placeholders_for(notice_class),
         "form": form,
         "formset": formset,
         # 削除ボタンを出すかの判定用（削除できるのは code が空で、送信履歴もない種別だけ）
         "has_history": notice_class.notices.exists() or notice_class.admin_notices.exists(),
     })
+
+
+@admin_required
+@require_POST
+def regular_notice_toggle(request, class_id):
+    """一覧のスイッチから、日付が決まっている通知（送り先あり）の ON・OFF を切り替える。"""
+    notice_class = get_object_or_404(NoticeClass.objects.for_students(), pk=class_id)
+    if not notice_class.target:
+        messages.error(request, f"「{notice_class.name}」は日付が決まっていない通知のため、ON・OFF は切り替えられません。")
+        return redirect("manager:regular_notice_list")
+
+    # 画面の表示と DB がずれていても意図どおりになるよう、反転ではなく送られてきた値にする
+    notice_class.is_enabled = request.POST.get("is_enabled") == "1"
+    notice_class.save(update_fields=["is_enabled"])
+    if notice_class.is_enabled:
+        messages.success(request, f"「{notice_class.name}」を ON にしました。次の通知日から送ります。")
+    else:
+        messages.success(request, f"「{notice_class.name}」を OFF にしました。ON に戻すまで送りません。")
+    return redirect("manager:regular_notice_list")
 
 
 @admin_required
@@ -1187,7 +1218,7 @@ def regular_notice_delete(request, class_id):
         messages.error(
             request,
             f"「{notice_class.name}」は送信履歴があるため削除できません。"
-            "送信を止めたい場合は、送り先を「定期通知にしない」にしてください。",
+            "定期通知の送信を止めたい場合は、OFF にしてください。",
         )
         return detail_url
 

@@ -1,6 +1,6 @@
 {% extends "manager_base.html" %}
 
-{% block title %}{% if is_new %}通知種別の作成{% else %}{{ notice_class.name }}{% endif %} | 定期通知管理{% endblock title %}
+{% block title %}{% if is_new %}通知種別の作成{% else %}{{ notice_class.name }}{% endif %} | 通知内容・送信設定{% endblock title %}
 
 {% block style %}
 <style>
@@ -45,6 +45,9 @@
   .date-errors { flex-basis: 100%; margin: 0; padding-left: 1.25rem; color: #dc3545; font-size: .8rem; }
 
   #dates-section.is-disabled .date-body { opacity: .5; }
+  #dates-section.is-disabled .nc-enabled { display: none; }  /* 送り先が空なら ON・OFF は関係ない */
+  .nc-enabled .form-check-input { cursor: pointer; }
+  .nc-enabled .form-check-input:checked { background-color: #2563eb; border-color: #2563eb; }
 </style>
 {% endblock style %}
 
@@ -81,27 +84,39 @@
         {% for e in form.text.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         <div class="form-text">クリックするとカーソルの位置に置き換え文字を入れます。送信時に生徒ごとの内容へ置き換わります。</div>
         <div class="ph-list">
-          <button type="button" class="ph-chip" data-ph="{name}">{name} 生徒の名前</button>
-          <button type="button" class="ph-chip" data-ph="{title}">{title} 本のタイトル</button>
-          <button type="button" class="ph-chip" data-ph="{due_date}">{due_date} 期限日</button>
-          <button type="button" class="ph-chip" data-ph="{days}">{days} 期限までの日数</button>
+          {# 種別ごとに使える置き換え文字だけ出す（library.notices.placeholders_for） #}
+          {% for name, label in placeholders %}
+          <button type="button" class="ph-chip" data-ph="{{ "{" }}{{ name }}{{ "}" }}">{{ "{" }}{{ name }}{{ "}" }} {{ label }}</button>
+          {% endfor %}
         </div>
       </div>
 
+      {% if not form.target_locked %}
       <div>
         <label for="{{ form.target.id_for_label }}" class="form-label">{{ form.target.label }}</label>
         {{ form.target }}
         {% for e in form.target.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
         <div class="form-text">送り先を選ぶと、下の通知日に定期通知として送ります。</div>
       </div>
+      {% endif %}
     </section>
 
     {# ---- 通知日 ---- #}
+    {% if form.target_locked %}
+    {# 日付が決まっていない通知は通知日を使わないので欄を出さない（フォームセットの管理用の値だけ送る） #}
+    {{ formset.management_form }}
+    {% else %}
     <section class="nc-section" id="dates-section">
       <h2 class="nc-section-title"><i class="bi bi-calendar3"></i>通知日</h2>
 
       {{ formset.management_form }}
       {% for e in formset.non_form_errors %}<div class="alert alert-danger py-2">{{ e }}</div>{% endfor %}
+
+      <div class="form-check form-switch nc-enabled mb-3">
+        {{ form.is_enabled }}
+        <label class="form-check-label fw-semibold" for="{{ form.is_enabled.id_for_label }}">{{ form.is_enabled.label }}</label>
+        <div class="form-text mt-0">OFF にすると、通知日を残したまま送らなくなります。OFF の間の分を、ON に戻したときにまとめて送ることはありません。</div>
+      </div>
 
       <p class="form-text mt-0 date-disabled-note" {% if notice_class.target %}hidden{% endif %}>
         <i class="bi bi-info-circle"></i> 送り先が「定期通知にしない」のため、通知日は使われません。
@@ -127,6 +142,7 @@
         {% include "manager/_notice_date_row.html" with f=formset.empty_form %}
       </template>
     </section>
+    {% endif %}
 
     <div class="d-flex flex-wrap align-items-center gap-2">
       {% if not is_new and not notice_class.code %}
@@ -168,9 +184,12 @@
       });
     });
 
+    // 通知日の欄がない（日付が決まっていない通知）なら、ここから下は何もしない
+    var section = document.getElementById("dates-section");
+    if (!section) return;
+
     // 送り先が空のときは通知日の欄を薄くする
     var target = document.getElementById("{{ form.target.id_for_label }}");
-    var section = document.getElementById("dates-section");
     var note = section.querySelector(".date-disabled-note");
     function syncTarget() {
       var off = !target.value;
