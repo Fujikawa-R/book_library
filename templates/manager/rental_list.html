@@ -12,7 +12,56 @@
         background-color: var(--bs-tertiary-bg);
     }
 
+    .status-icon {
+        width: 1.5rem;
+        text-align: center;
+        flex-shrink: 0;
+    }
+
+    /* 長い書名でも行の幅に収めるため、flex の子の最小幅の制限を外す */
+    .loan-main {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .loan-dates {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 1rem;
+    }
+
+    .loan-date {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.2;
+    }
+
+    .loan-date__label {
+        font-size: 1rem;
+    }
+
+    .loan-date__value {
+        font-size: 1.4rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .loan-dates__arrow {
+        color: var(--bs-secondary-color);
+    }
+
+    .loan-date--overdue .loan-date__value {
+        color: var(--bs-danger);
+    }
+
+    .loan-date--soon .loan-date__value {
+        color: var(--bs-warning-text-emphasis);
+    }
+
     .loan-title {
+        display: inline-block;
+        margin-top: 0.35rem;
         color: var(--bs-body-color);
         text-decoration: none;
         font-weight: 500;
@@ -23,44 +72,9 @@
         text-decoration: underline;
     }
 
-    .status-icon {
-        width: 1.5rem;
-        text-align: center;
-        flex-shrink: 0;
-    }
-
-    .loan-dates {
-        font-size: 0.85rem;
-        color: var(--bs-secondary-color);
-        white-space: nowrap;
-        line-height: 1.5;
-    }
-
-    /* スマホでは日付を書名の下に回して、書名の幅を広く取る */
-    @media (max-width: 576px) {
-        .loan-list .list-group-item {
-            flex-wrap: wrap;
-            row-gap: .25rem !important;
-        }
-        .loan-list .list-group-item > .min-w-0 {
-            flex: 1 1 0;  /* 長い書名でもアイコンの横に収める */
-        }
-        .loan-list .loan-dates {
-            width: 100%;
-            padding-left: 2.5rem;  /* アイコン（1.5rem）＋すき間（1rem）の分ずらして書名とそろえる */
-            text-align: left !important;
-            white-space: normal;   /* 幅が足りなければ「返却期限」を次の行へ */
-        }
-        .loan-list .loan-dates br {
-            display: none;
-        }
-        .loan-list .loan-dates .date-sep {
-            display: inline;
-        }
-    }
-
-    .loan-dates .date-sep {
-        display: none;
+    .loan-meta {
+        margin-top: 0.35rem;    
+        font-size: 0.9rem;
     }
 </style>
 {% endblock style %}
@@ -130,17 +144,23 @@
                         {% endif %}
                     </span>
 
-                    <div class="min-w-0 flex-grow-1">
-                        <a href="{% url 'manager:rental_detail' rental_id=loan.id %}"
-                           class="loan-title fs-5 text-break stretched-link">「{{ loan.book.title }}」</a>
-                        <div class="small text-body-secondary">
-                            学籍番号 {{ loan.student.student_no }}
+                    <div class="loan-main">
+                        <div class="loan-dates">
+                            <div class="loan-date">
+                                <span class="loan-date__label">貸出日</span>
+                                <span class="loan-date__value">{{ loan.loaned_on|date:"Y/n/j" }}</span>
+                            </div>
+                            <i class="bi bi-arrow-right loan-dates__arrow" aria-hidden="true"></i>
+                            <div class="loan-date">
+                                <span class="loan-date__label">返却期限</span>
+                                <span class="loan-date__value">{{ loan.due_on|date:"Y/n/j" }}</span>
+                            </div>
                         </div>
-                    </div>
-
-                    <div class="loan-dates text-end">
-                        貸出日：{{ loan.loaned_on|date:"Y/n/j" }}<br><span class="date-sep">　</span>
-                        返却期限：{{ loan.due_on|date:"Y/n/j" }}
+                        <a href="{% url 'manager:rental_detail' rental_id=loan.id %}"
+                           class="loan-title text-break stretched-link">{{ loan.student.department }} {{ loan.student.grade }}年 {{ loan.student.student_name }}</a>
+                        <div class="loan-meta">
+                            「{{ loan.book.title }}」
+                        </div>
                     </div>
                 </li>
             {% empty %}
@@ -175,7 +195,6 @@
                 </ul>
             </nav>
         </div>
-
     </div>
 </div>
 {% endblock content %}
