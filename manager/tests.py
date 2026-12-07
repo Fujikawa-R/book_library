@@ -605,3 +605,38 @@ class GraduationDateEditTests(TestCase):
         self.client.force_login(self.student.user)
         self.assertEqual(self.post(graduation_date=f"{self.year + 3}-03-31").status_code, 403)
         self.assertIsNone(self.reload().graduation_on)
+
+
+class ReportDetailBookLinkTests(TestCase):
+    """通報詳細の「詳細へ」は、レビューが実際に載っているかを確かめるためスマホ版の図書詳細へ飛ぶ。"""
+
+    def setUp(self):
+        from library.models import Book, Report, ReportClass, Review
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        dept = Department.objects.create(name="学科A", course_years=2)
+        year = timezone.localdate().year
+        writer = Student.objects.create(
+            user=User.objects.create_user(email="4250001@morijyobi.ac.jp", password="x"),
+            student_no="4250001", student_name="書いた人", department=dept, enrollment_year=year,
+        )
+        reporter = Student.objects.create(
+            user=User.objects.create_user(email="4250002@morijyobi.ac.jp", password="x"),
+            student_no="4250002", student_name="通報した人", department=dept, enrollment_year=year,
+        )
+        self.book = Book.objects.create(title="テスト本", isbn="9784000000001")
+        review = Review.objects.create(student=writer, book=self.book, point=3, comment="通報されたレビュー本文")
+        self.report = Report.objects.create(
+            student=reporter, review=review, report_class=ReportClass.objects.create(name="不適切"),
+        )
+
+    def test_link_goes_to_phone_book_detail(self):
+        res = self.client.get(reverse("manager:report_detail", args=[self.report.pk]))
+        phone_url = reverse("phone:book_detail", args=[self.book.isbn])
+        self.assertContains(res, f'href="{phone_url}"')
+        self.assertNotContains(res, f'href="{reverse("manager:book_detail", args=[self.book.isbn])}"')
+
+    def test_admin_can_see_review_on_phone_book_detail(self):
+        res = self.client.get(reverse("phone:book_detail", args=[self.book.isbn]))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "通報されたレビュー本文")

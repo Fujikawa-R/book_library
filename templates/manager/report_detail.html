@@ -188,7 +188,8 @@
                         {% else %}
                             <span></span>
                         {% endif %}
-                        <a href="{% url 'manager:book_detail' isbn=review.book.isbn %}" class="btn btn-sm btn-light border">詳細へ</a>
+                        {# レビューが実際に載っているかを確認するため、生徒と同じスマホ版の図書詳細を開く #}
+                        <a href="{% url 'phone:book_detail' isbn=review.book.isbn %}" class="btn btn-sm btn-light border">詳細へ</a>
                     </div>
                 </td>
             </tr>
