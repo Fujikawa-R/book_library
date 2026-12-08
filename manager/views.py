@@ -27,6 +27,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
  
 from library import slack
+from library.seeds import NOTICE_CLASSES
 from library.shortcuts import DEFAULT_LENDER_LOGOUT_SHORTCUT, normalize_shortcut
 from library.models import MAX_LOANS_UPPER, AdminNotice, Book, BookTag, Notice, NoticeClass, Rental, Report, Review, SiteSetting, Tag
 from library.notices import _render as render_notice_text, placeholders_for
@@ -958,7 +959,7 @@ def report_set_seen(request, report_id):
 
 @admin_required
 def notice_list(request):
-    qs = AdminNotice.objects.select_related("notice_class", "student", "rental__book")
+    qs = AdminNotice.objects.select_related("notice_class", "student", "rental__book", "admin_user")
 
     # 絞り込み条件を取り出す
     only_rental = request.GET.get("filter") == "rental"
@@ -1347,8 +1348,24 @@ def site_setting(request):
         except ValidationError as e:
             messages.error(request, e.messages[0])
         else:
-            setting.lender_logout_shortcut = value
-            setting.save()
+            old_value = setting.lender_logout_shortcut
+            if value == old_value:
+                messages.info(request, f"貸借PCのログアウトのショートカットキーは {value} のままです。")
+                return redirect("manager:site_setting")
+            with transaction.atomic():
+                setting.lender_logout_shortcut = value
+                setting.save()
+                # 管理者全員が気づけるよう、通知一覧に出す（貸借PCからログアウトできなくなるのを防ぐ）
+                # 種別は library/seeds.py が migrate のたびに用意する（消されていたときだけここで作る）
+                notice_class, _ = NoticeClass.objects.get_or_create(
+                    code=NoticeClass.Code.SHORTCUT_CHANGE,
+                    defaults=next(d for d in NOTICE_CLASSES if d["code"] == NoticeClass.Code.SHORTCUT_CHANGE),
+                )
+                AdminNotice.objects.create(
+                    notice_class=notice_class,
+                    detail=f"{old_value} → {value}",
+                    admin_user=request.user,
+                )
             messages.success(request, f"貸借PCのログアウトのショートカットキーを {value} にしました。")
         return redirect("manager:site_setting")
 

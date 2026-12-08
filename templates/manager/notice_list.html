@@ -137,6 +137,7 @@
           {% else %}
           <span class="fw-bold">{{ n.notice_class.name }}</span>
           {% endif %}
+          {% if n.rental %}
           {# 欄のどこを押しても貸出の詳細へ（stretched-link で欄全体をリンクにする） #}
           <a href="{% url 'manager:rental_detail' rental_id=n.rental.pk %}?next={{ request.get_full_path|urlencode }}"
              class="notice-title stretched-link" title="{{ n.rental.book.title }}">「{{ n.rental.book.title }}」</a>
@@ -147,6 +148,17 @@
             貸出日 {{ n.rental.checkout_date|date:"Y/n/j" }}　返却期限 {{ n.rental.due_date|date:"Y/n/j" }}
             {% if n.notice_class.code == "force_return" and n.rental.return_date %}　返却日 {{ n.rental.return_date|date:"Y/n/j" }}{% endif %}
           </div>
+          {% else %}
+          {# 貸出に関係しない通知（ログアウトキー変更など）。欄を押すとシステム設定へ #}
+          {% if n.notice_class.code == "shortcut_change" %}
+          <a href="{% url 'manager:site_setting' %}" class="notice-title stretched-link">{{ n.detail }}</a>
+          {% else %}
+          <span class="notice-title">{{ n.detail|default:n.notice_class.text }}</span>
+          {% endif %}
+          <div class="small text-body-secondary">
+            {{ n.created_at|date:"Y/n/j H:i" }}{% if n.admin_user %}　変更した管理者 {{ n.admin_user.email }}{% endif %}
+          </div>
+          {% endif %}
 
         </div>
         <div class="notice-side">
