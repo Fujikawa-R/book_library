@@ -974,3 +974,69 @@ class BookShelfTests(TestCase):
         self.book.refresh_from_db()
         self.assertEqual(self.book.shelf, "A-3")
         self.assertContains(self.client.get(self.url), 'value="A-3"')
+
+
+class AdminDetailDeactivateTests(TestCase):
+    """管理者一覧から詳細へ行けて、詳細で無効化・無効化取消ができる。"""
+
+    def setUp(self):
+        self.me = User.objects.create_user("me@example.com", "pass", role=User.Role.ADMIN, name="自分")
+        self.other = User.objects.create_user("other@example.com", "pass", role=User.Role.ADMIN, name="他の管理者")
+        self.client.force_login(self.me)
+
+    def _deactivate(self, user):
+        return self.client.post(reverse("manager:admin_deactivate", args=[user.pk]))
+
+    def test_list_links_to_detail(self):
+        res = self.client.get(reverse("manager:admin_list"))
+        self.assertContains(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.assertContains(res, reverse("manager:admin_detail", args=[self.me.pk]))
+
+    def test_detail_shows_account(self):
+        res = self.client.get(reverse("manager:admin_detail", args=[self.other.pk]))
+        self.assertContains(res, "他の管理者")
+        self.assertContains(res, "other@example.com")
+        self.assertContains(res, reverse("manager:admin_deactivate", args=[self.other.pk]))
+
+    def test_detail_is_only_for_admin_accounts(self):
+        student = User.objects.create_user("s1@morijyobi.ac.jp", "pass", role=User.Role.STUDENT)
+        lender = User.objects.create_user("pc@example.com", "pass", role=User.Role.LENDER)
+        for user in (student, lender):
+            self.assertEqual(self.client.get(reverse("manager:admin_detail", args=[user.pk])).status_code, 404)
+            self.assertEqual(self._deactivate(user).status_code, 404)
+
+    def test_deactivate_other_admin(self):
+        res = self._deactivate(self.other)
+        self.assertRedirects(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.other.refresh_from_db()
+        self.assertFalse(self.other.is_active)
+        # 無効な管理者の一覧に出る
+        res = self.client.get(reverse("manager:admin_list") + "?mode=inactive")
+        self.assertContains(res, "other@example.com")
+
+    def test_deactivated_admin_is_logged_out(self):
+        other_client = self.client_class()
+        other_client.force_login(self.other)
+        self._deactivate(self.other)
+        res = other_client.get(reverse("manager:admin_list"))
+        self.assertNotEqual(res.status_code, 200)
+
+    def test_cannot_deactivate_self(self):
+        res = self.client.get(reverse("manager:admin_detail", args=[self.me.pk]))
+        self.assertNotContains(res, reverse("manager:admin_deactivate", args=[self.me.pk]))
+        self._deactivate(self.me)
+        self.me.refresh_from_db()
+        self.assertTrue(self.me.is_active)
+
+    def test_reactivate(self):
+        self._deactivate(self.other)
+        res = self.client.post(reverse("manager:admin_reactivate", args=[self.other.pk]))
+        self.assertRedirects(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.is_active)
+
+    def test_get_is_not_allowed(self):
+        res = self.client.get(reverse("manager:admin_deactivate", args=[self.other.pk]))
+        self.assertEqual(res.status_code, 405)
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.is_active)
