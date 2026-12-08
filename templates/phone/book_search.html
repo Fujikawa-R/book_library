@@ -5,7 +5,7 @@
 {% block title %}図書検索{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=4">
 {% endblock %}
 
 {% block content %}
@@ -221,6 +221,8 @@
         const empty = document.getElementById("tag-search-empty");
         const chips = Array.from(list.querySelectorAll(".tag-chip"));
         let expanded = false;
+        // PC（左に検索条件が出る幅）ではタグを最初から全部表示し、「すべて表示」は出さない
+        const pcQuery = window.matchMedia("(min-width: 1024px)");
 
         // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
         chips.filter(function (c) { return c.querySelector("input").checked; })
@@ -244,9 +246,9 @@
             // 一度広げて本来の高さを測り、はみ出すときだけ折りたたむ（検索中は全件表示）
             list.classList.remove("is-collapsed");
             const overflowing = list.scrollHeight > collapsedHeight() + 1;
-            list.classList.toggle("is-collapsed", !q && !expanded && overflowing);
+            list.classList.toggle("is-collapsed", !pcQuery.matches && !q && !expanded && overflowing);
 
-            toggle.hidden = !!q || !overflowing;
+            toggle.hidden = pcQuery.matches || !!q || !overflowing;
             toggle.textContent = expanded ? "閉じる" : "すべて表示（" + chips.length + "件）";
         }
 
@@ -259,6 +261,8 @@
             expanded = !expanded;
             update();
         });
+        // スマホ幅とPC幅を行き来したときに表示を切り替える
+        pcQuery.addEventListener("change", update);
 
         update();
     })();
