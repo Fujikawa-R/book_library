@@ -213,6 +213,34 @@ class PasswordResetSlackTests(TestCase):
             self.post()
         self.assertEqual(send_dm.call_count, 3)
 
+    @mock.patch("phone.views.slack.send_dm")
+    def test_admin_url_sent_to_slack(self, send_dm):
+        User.objects.create_user(
+            "admin@morijyobi.ac.jp", "Very-Secret-pass123",
+            role=User.Role.ADMIN, name="管理花子", slack_id="UADMIN",
+        )
+        self.post(email="admin@morijyobi.ac.jp")
+        send_dm.assert_called_once()
+        slack_id, text = send_dm.call_args.args
+        self.assertEqual(slack_id, "UADMIN")
+        self.assertIn("管理花子", text)
+        url = next(line for line in text.splitlines() if "/password-reset/" in line)
+        res = self.client.get(url.split("testserver", 1)[1], follow=True)
+        self.assertTrue(res.context["validlink"])
+
+    @mock.patch("phone.views.slack.send_dm")
+    def test_admin_without_slack_id_not_sent(self, send_dm):
+        User.objects.create_user("admin@morijyobi.ac.jp", "Very-Secret-pass123", role=User.Role.ADMIN)
+        self.post(email="admin@morijyobi.ac.jp")
+        send_dm.assert_not_called()
+
+    @mock.patch("phone.views.slack.send_dm")
+    def test_lender_not_sent(self, send_dm):
+        lender = User.objects.create_lender(1, "Very-Secret-pass123")
+        User.objects.filter(pk=lender.pk).update(slack_id="ULENDER")
+        self.post(email=lender.email)
+        send_dm.assert_not_called()
+
 
 class ReviewPeriodTests(TestCase):
     """生徒は貸出中か返却から7日以内だけ、管理者はいつでも口コミを書ける。"""

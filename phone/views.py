@@ -749,10 +749,11 @@ def build_password_reset_url(request, user):
     return request.build_absolute_uri(path)
 
 
-def build_password_reset_message(student, url):
-    """Slackに送る本文。"""
+def build_password_reset_message(user, url):
+    """Slackに送る本文。生徒・管理者共通。"""
+    greeting = f"{user.name} さん\n" if user.name else ""
     return (
-        f"{student.user.name} さん\n"
+        f"{greeting}"
         "yom yom（図書管理システム）でパスワード再設定のリクエストを受け付けました。\n"
         "以下のURLを開いて、新しいパスワードを設定してください。\n\n"
         f"{url}\n\n"
@@ -778,7 +779,7 @@ def send_password_reset_to_slack(slack_id, text):
 
 
 class PhonePasswordResetView(PasswordResetView):
-    """パスワード再設定URLを、登録されている Slack ID 宛てに送る。
+    """パスワード再設定URLを、登録されている Slack ID 宛てに送る（生徒・管理者どちらも）。
     登録されていないメールアドレスや、Slack ID が未登録でも同じ「送信しました」画面を出す
     （登録の有無を外に漏らさないため）。送りすぎのときも、同じ画面を出して送信だけしない。"""
     template_name = "registration/phone_password_reset_form.html"
@@ -802,15 +803,14 @@ class PhonePasswordResetView(PasswordResetView):
 
         # get_users: そのメールアドレスの有効なユーザー（パスワード設定済み）だけを返す
         for user in form.get_users(email):
-            student = Student.objects.filter(user=user).first()
-            if student is None or not student.user.slack_id:
-                # 管理者や Slack ID 未登録の人には送れない
+            # 生徒・管理者は User の Slack ID 宛てに送る。貸借PCや Slack ID 未登録の人には送れない
+            if user.role == User.Role.LENDER or not user.slack_id:
                 if settings.DEBUG:
-                    reason = "生徒ではない（管理者）" if student is None else "Slack ID が未登録"
+                    reason = "貸借PCアカウント" if user.role == User.Role.LENDER else "Slack ID が未登録"
                     print(f"[パスワード再設定] 送信しませんでした: {reason}")
                 continue
             url = build_password_reset_url(self.request, user)
-            send_password_reset_to_slack(student.user.slack_id, build_password_reset_message(student, url))
+            send_password_reset_to_slack(user.slack_id, build_password_reset_message(user, url))
 
         return redirect(self.success_url)
 
