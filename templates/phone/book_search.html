@@ -5,7 +5,7 @@
 {% block title %}図書検索{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=6">
 {% endblock %}
 
 {% block content %}
@@ -14,7 +14,18 @@
     <div class="search-content">
 
         <!-- 検索条件（PCでは左側の列） -->
-        <aside class="search-side">
+        <aside class="search-side is-folded" id="search-side">
+
+        <!-- スマホ・タブレットで検索条件をまとめて畳むボタン（PCでは出さない）。
+             最初は畳んだ状態で表示する（並び替えは畳まない） -->
+        <button type="button" class="search-side-toggle" id="search-side-toggle"
+                aria-controls="search-side" aria-expanded="false">
+            <span class="search-side-toggle-label">検索条件を開く</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 15 6-6 6 6"></path>
+            </svg>
+        </button>
 
         <!-- 検索フォーム -->
         <form class="search-form" method="get">
@@ -265,6 +276,32 @@
         pcQuery.addEventListener("change", update);
 
         update();
+    })();
+
+    // スマホ・タブレットで検索条件をまとめて畳む／開く（最初は畳んだ状態）
+    // （開いたかどうかはこのタブの間だけ覚えておき、検索し直しても同じ状態で表示する）
+    (function () {
+        const side = document.getElementById("search-side");
+        const toggle = document.getElementById("search-side-toggle");
+        if (!side || !toggle) return;
+
+        const label = toggle.querySelector(".search-side-toggle-label");
+        const KEY = "bookSearchFolded";
+
+        function setFolded(folded) {
+            side.classList.toggle("is-folded", folded);
+            toggle.setAttribute("aria-expanded", String(!folded));
+            label.textContent = folded ? "検索条件を開く" : "検索条件を閉じる";
+            try { sessionStorage.setItem(KEY, folded ? "1" : "0"); } catch (e) {}
+        }
+
+        let initial = true;
+        try { initial = sessionStorage.getItem(KEY) !== "0"; } catch (e) {}
+        setFolded(initial);
+
+        toggle.addEventListener("click", function () {
+            setFolded(!side.classList.contains("is-folded"));
+        });
     })();
 
     // 検索欄のプレースホルダーが見切れないように、入力欄の幅に収まる一番長い文言を使う

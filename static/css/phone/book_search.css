@@ -248,6 +248,48 @@
     cursor: pointer;
 }
 
+/* =========================
+   検索条件をまとめて畳むボタン（スマホ・タブレットのみ）
+========================= */
+.search-side-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    background: white;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.search-side-toggle svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    transition: transform 0.2s;
+}
+
+.search-side-toggle:focus-visible {
+    outline: 2px solid #93c5fd;
+}
+
+/* 畳んだときはボタンと並び替え以外を隠し、矢印を下向きにする（PC幅では畳まない） */
+@media (max-width: 1023px) {
+    .search-side.is-folded > :not(.search-side-toggle):not(.filter-area) {
+        display: none;
+    }
+
+    .search-side.is-folded .search-side-toggle svg {
+        transform: rotate(180deg);
+    }
+}
+
 /* ISBN検索 */
 .isbn-button {
     display: flex;
@@ -570,6 +612,11 @@
    左に検索条件、右に検索結果の2列にする
 ========================= */
 @media (min-width: 1024px) {
+    /* PCは検索条件を常に表示するので、畳むボタンは出さない */
+    .search-side-toggle {
+        display: none;
+    }
+
     .search-content {
         display: grid;
         grid-template-columns: 320px minmax(0, 1fr);
