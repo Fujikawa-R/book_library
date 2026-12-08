@@ -34,6 +34,32 @@
       </div>
     </form>
 
+    <form method="post" class="card shadow-sm mb-4">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="due_soon">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-bell me-1"></i>返却期限前通知</h2>
+
+        <label for="due_soon_days" class="form-label">通知の送信日</label>
+        <div class="input-group" style="max-width: 200px;">
+          <span class="input-group-text">返却日の</span>
+          <input type="number" class="form-control" id="due_soon_days"
+                name="due_soon_days" value="{{ setting.due_soon_days }}"
+                min="{{ due_soon_min }}" max="{{ due_soon_max }}" required>
+          <span class="input-group-text">日前</span>
+        </div>
+        <div class="form-text">
+          {{ due_soon_help_text }}<br>
+          変更後は、次の通知の実行から新しい日数で判定します。すでに期限前通知を送った貸出には、あらためて送りません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
     <form method="post" class="card shadow-sm">
       {% csrf_token %}
       <div class="card-body">
