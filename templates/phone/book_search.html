@@ -5,7 +5,7 @@
 {% block title %}図書検索{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -41,10 +41,10 @@
             </button>
         </div>
         
-        <!-- ISBN検索 -->
+        <!-- バーコード（ISBN）をスキャンして検索 -->
         <a href="{% url 'phone:isbn_scan' %}" class="isbn-button">
             <span>▣</span>
-            バーコードで検索
+            バーコードをスキャン
         </a>
         <!-- タグで絞り込み（図書詳細の口コミのタグ選択と同じ形。複数選ぶと全部付いている本だけ） -->
             {% if tag_choices %}

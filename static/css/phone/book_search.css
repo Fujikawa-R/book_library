@@ -611,7 +611,8 @@
         box-shadow: none;
     }
 
-    /* 左側の並び：表示順 → ISBNコードで検索 → 検索フォーム（HTMLの順番はスマホと同じまま） */
+    /* 左側の並び：表示順 → 検索フォーム（HTMLの順番はスマホと同じまま）
+       「バーコードをスキャン」はフォームの中で検索ボタンのすぐ下に置く */
     .search-side {
         display: flex;
         flex-direction: column;
@@ -624,12 +625,11 @@
     }
 
     .search-side .isbn-button {
-        order: 2;
         margin: 0;
     }
 
     .search-side .search-form {
-        order: 3;
+        order: 2;
     }
 
     /* 「すべて表示」で広げても左のカードは画面の高さに収め、
