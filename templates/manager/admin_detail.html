@@ -1,0 +1,135 @@
+{% extends "manager_base.html" %}
+
+{% block title %}管理者詳細{% endblock title %}
+
+{% block style %}
+<style>
+  .admin-detail { max-width: 800px; }
+
+  .admin-info dt {
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+  }
+  .admin-info dd { word-break: break-all; }
+
+  /* 無効化取消ボタン（テーマカラー） */
+  .btn-theme {
+    --bs-btn-bg: #2563eb;
+    --bs-btn-border-color: #2563eb;
+    --bs-btn-hover-bg: #1d4ed8;
+    --bs-btn-hover-border-color: #1d4ed8;
+    --bs-btn-active-bg: #1d4ed8;
+    --bs-btn-active-border-color: #1d4ed8;
+  }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="page-container admin-detail">
+  <div class="page-header">
+    <h1 class="page-title"><i class="bi bi-person-gear"></i>管理者詳細</h1>
+    <div class="page-header-actions">
+      <a href="{% url 'manager:admin_list' %}{% if not account.is_active %}?mode=inactive{% endif %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+      </a>
+    </div>
+  </div>
+
+  {% if not account.is_active %}
+  <div class="alert alert-secondary d-flex align-items-center" role="alert">
+    <i class="bi bi-person-slash me-2"></i>この管理者は無効化されています
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm border-0 mb-4">
+    <div class="card-body">
+      <dl class="row mb-0 admin-info">
+        <dt class="col-sm-4">名前</dt>
+        <dd class="col-sm-8">
+          {{ account.name|default:"（未設定）" }}
+          {% if is_self %}
+            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">自分</span>
+          {% endif %}
+        </dd>
+
+        <dt class="col-sm-4">メールアドレス</dt>
+        <dd class="col-sm-8">{{ account.email }}</dd>
+
+        <dt class="col-sm-4">状態</dt>
+        <dd class="col-sm-8">
+          {% if account.is_active %}
+            <span class="badge text-bg-success">有効</span>
+          {% else %}
+            <span class="badge text-bg-secondary">無効</span>
+          {% endif %}
+        </dd>
+
+        <dt class="col-sm-4">登録日</dt>
+        <dd class="col-sm-8">{{ account.created_at|date:"Y/n/j H:i" }}</dd>
+
+        <dt class="col-sm-4">最終ログイン</dt>
+        <dd class="col-sm-8 mb-0">{% if account.last_login %}{{ account.last_login|date:"Y/n/j H:i" }}{% else %}—{% endif %}</dd>
+      </dl>
+    </div>
+  </div>
+
+  {# 無効化ボタン #}
+  <div class="d-flex flex-wrap justify-content-end align-items-center gap-3">
+    {% if not account.is_active %}
+    <button type="button" class="btn btn-primary btn-theme btn-lg px-4"
+            data-bs-toggle="modal" data-bs-target="#reactivateModal">無効化取消</button>
+    {% elif is_self %}
+    <span class="small text-body-secondary">自分のアカウントは無効化できません</span>
+    <button type="button" class="btn btn-secondary btn-lg px-5" disabled>無効化</button>
+    {% else %}
+    <button type="button" class="btn btn-secondary btn-lg px-5"
+            data-bs-toggle="modal" data-bs-target="#deactivateModal">無効化</button>
+    {% endif %}
+  </div>
+
+  {% if account.is_active and not is_self %}
+  {# 無効化の確認モーダル #}
+  <div class="modal fade" id="deactivateModal" tabindex="-1" aria-labelledby="deactivateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'manager:admin_deactivate' user_id=account.pk %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="deactivateModalLabel">管理者を無効化</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          {{ account.name|default:account.email }} さんのアカウントを無効化します。無効化すると、この管理者はログインできなくなります。よろしいですか？
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-danger">無効化する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if not account.is_active %}
+  {# 無効化取消の確認モーダル #}
+  <div class="modal fade" id="reactivateModal" tabindex="-1" aria-labelledby="reactivateModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'manager:admin_reactivate' user_id=account.pk %}" class="modal-content">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="reactivateModalLabel">無効化を取り消す</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          {{ account.name|default:account.email }} さんのアカウントを有効に戻します。よろしいですか？
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-primary btn-theme">有効に戻す</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+</main>
+{% endblock content %}
