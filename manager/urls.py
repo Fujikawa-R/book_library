@@ -46,4 +46,5 @@ urlpatterns = [
     # 管理者・貸借用PCのアカウント作成
     path("admins/", views.admin_list, name="admin_list"),
     path("admin-signup/", views.admin_signup, name="admin_signup"),
+    path("admin-signup/lender/<int:user_id>/logout/", views.lender_force_logout, name="lender_force_logout"),
 ]
