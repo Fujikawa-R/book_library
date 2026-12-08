@@ -24,7 +24,7 @@ from library.models import Book, BookTag, Rental, Report, ReportClass, Review, S
 from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
 from library import notices, slack
-from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
+from accounts.validators import normalize_school_email
 from lender.views import normalize_isbn
 
 import qrcode
@@ -144,46 +144,18 @@ def setting(request):
     }.get(request.GET.get("saved"))
 
     if request.method == "POST":
-        email = request.POST.get("email", "").strip().lower()
         student_name = request.POST.get("student_name", "").strip()
-        # 学科は生徒が変更できない（変更は管理者が manager のユーザー詳細で行う）
+        # 学科・メールアドレスは変更できない（送られてきても無視する）
 
         current_password = request.POST.get("current_password", "")
         new_password = request.POST.get("new_password", "")
         confirm_password = request.POST.get("confirm_password", "")
-
-        # メールアドレスを変更したときだけ形式をチェックする
-        # （チェック導入前に登録したアカウントでも、名前やパスワードは変更できるように）
-        email_changed = email != request.user.email.lower()
-        email_error = None
-        if email_changed and student is None:
-            # 管理者：学校ドメインかどうかだけチェック
-            try:
-                email = normalize_school_email(email)
-            except ValidationError as e:
-                email_error = e.messages[0]
-        elif email_changed:
-            try:
-                email = normalize_student_email(email)
-            except ValidationError as e:
-                email_error = e.messages[0]
-            else:
-                if email_enrollment_year_suffix(email) != str(student.enrollment_year)[-2:]:
-                    email_error = "メールアドレスの入学年が登録済みの入学年と一致しません。"
 
         # 名前は生徒のときだけ
         name_error = check_student_name(student_name) if student else None
 
         if name_error:
             error = name_error
-
-        elif email_error:
-            error = email_error
-
-        elif User.objects.filter(email__iexact=email).exclude(
-            pk=request.user.pk
-        ).exists():
-            error = "このメールアドレスは既に使用されています。"
 
         elif current_password or new_password or confirm_password:
             if not all([current_password, new_password, confirm_password]):
@@ -204,12 +176,9 @@ def setting(request):
         if error is None:
             try:
                 with transaction.atomic():
-                    request.user.email = email
-
                     if new_password:
                         request.user.set_password(new_password)
-
-                    request.user.save()
+                        request.user.save(update_fields=["password"])
 
                     if student is not None:
                         student.student_name = student_name

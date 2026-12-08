@@ -53,12 +53,10 @@
             </div>
             {% endif %}
 
-            <!-- メールアドレス -->
+            <!-- メールアドレス（変更できない） -->
             <div class="form-group">
-                <label for="email">メールアドレス</label>
-                <p class="setting-value">{{ request.user.email }}</p>
-                <input type="email" id="email" name="email" value="{{ request.user.email }}"
-                    autocomplete="email" readonly required>
+                <label>メールアドレス</label>
+                <p class="setting-value is-fixed">{{ request.user.email }}</p>
             </div>
 
             <!-- 閲覧モードのパスワード -->
@@ -172,7 +170,6 @@
         // 要素取得
         const form = document.getElementById("setting-form");
         const studentName = document.getElementById("student_name");
-        const email = document.getElementById("email");
 
         const passwordDisplay = document.getElementById("password-display");
         const passwordEdit = document.getElementById("password-edit");
@@ -211,7 +208,7 @@
 
         // サーバー（DB）から表示された値を「保存済み」として扱う
         // 名前は生徒のときだけ存在する（管理者は null）
-        const editableFields = [studentName, email].filter(Boolean);
+        const editableFields = [studentName].filter(Boolean);
         const savedData = new Map(editableFields.map(field => [field, field.value]));
 
         // パスワード欄を初期状態に戻す
@@ -240,7 +237,6 @@
         // 閲覧・編集モード切り替え
         function setEditMode(editing) {
             studentName && (studentName.readOnly = !editing);
-            email.readOnly = !editing;
 
             passwordDisplay.hidden = editing;
             passwordEdit.hidden = !editing;
