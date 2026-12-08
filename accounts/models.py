@@ -48,6 +48,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         STUDENT = "student", "生徒"
 
     email = models.EmailField("メールアドレス", unique=True)  # ER図の mail
+    # 生徒・管理者の氏名と Slack ID。貸借PCアカウントは空のまま
+    name = models.CharField("氏名", max_length=50, blank=True)
+    slack_id = models.CharField("Slack ID", max_length=20, unique=True, null=True, blank=True)
     role = models.CharField("種別", max_length=10, choices=Role.choices, default=Role.STUDENT)
     is_active = models.BooleanField("有効", default=True)  # ER図の is_deleted の逆
     is_staff = models.BooleanField("管理画面に入れる", default=False)
@@ -66,11 +69,9 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
 class Student(models.Model):
-    """生徒の情報。Userと1対1。"""
+    """生徒の情報。Userと1対1。氏名・Slack ID は User に持つ。"""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="student")
     student_no = models.CharField("学籍番号", max_length=20, unique=True)
-    student_name = models.CharField("氏名", max_length=50)
-    slack_id = models.CharField("Slack ID", max_length=20, unique=True, null=True, blank=True)
     department = models.ForeignKey(Department, verbose_name="学科", on_delete=models.PROTECT)
     enrollment_year = models.PositiveSmallIntegerField("入学年")
     graduation_extension = models.PositiveSmallIntegerField("卒業年の延長（年）", default=0)
@@ -78,7 +79,7 @@ class Student(models.Model):
     graduation_on = models.DateField("卒業日（変更後）", null=True, blank=True)
 
     def __str__(self):
-        return f"{self.student_name}（{self.student_no}）"
+        return f"{self.user.name}（{self.student_no}）"
 
     @property
     def graduation_date(self):

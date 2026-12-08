@@ -128,7 +128,7 @@ def book_info(request, isbn):
     if request.GET.get("mode") == "loan":
         if book.is_suspended or book.total_copies == 0:
             return JsonResponse({"error": "この本は貸出停止中です"}, status=409)
-        lent = Rental.objects.filter(book=book, return_date__isnull=True, is_lost=False).count()
+        lent = Rental.objects.filter(book=book, returned_at__isnull=True, is_lost=False).count()
         if lent >= book.total_copies:
             return JsonResponse({"error": "この本は現在貸出中です"}, status=409)
     
@@ -210,12 +210,12 @@ def _register_loans(student, isbns):
 
     # 貸出中 = 返却日がなく、紛失でもない貸出（紛失にした貸出は数えない）
     lent = dict(
-        Rental.objects.filter(book__in=books, return_date__isnull=True, is_lost=False)
+        Rental.objects.filter(book__in=books, returned_at__isnull=True, is_lost=False)
         .values_list("book_id")
         .annotate(n=Count("id"))
     )
     borrowed_ids = set(
-        Rental.objects.filter(student=student, return_date__isnull=True, is_lost=False)
+        Rental.objects.filter(student=student, returned_at__isnull=True, is_lost=False)
         .values_list("book_id", flat=True)
     )
 
@@ -243,7 +243,7 @@ def _register_loans(student, isbns):
 
 def _register_returns(student, isbns):
     rows = list(
-        Rental.objects.filter(student=student, book__isbn__in=isbns, return_date__isnull=True, is_lost=False)
+        Rental.objects.filter(student=student, book__isbn__in=isbns, returned_at__isnull=True, is_lost=False)
         .values_list("pk", "book__isbn")
     )
     borrowed = {isbn for _, isbn in rows}
@@ -253,7 +253,7 @@ def _register_returns(student, isbns):
         raise ValueError("借りていない本が含まれています：" + "、".join(titles))
 
     rental_ids = [pk for pk, _ in rows]
-    Rental.objects.filter(pk__in=rental_ids).update(return_date=timezone.localdate())
+    Rental.objects.filter(pk__in=rental_ids).update(returned_at=timezone.now())
 
     notice_class = NoticeClass.objects.filter(code=NoticeClass.Code.RETURN).first()
     if notice_class:

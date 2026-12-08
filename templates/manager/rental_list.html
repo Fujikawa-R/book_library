@@ -157,7 +157,7 @@
                             </div>
                         </div>
                         <a href="{% url 'manager:rental_detail' rental_id=loan.id %}"
-                           class="loan-title text-break stretched-link">{{ loan.student.department }} {{ loan.student.grade }}年 {{ loan.student.student_name }}</a>
+                           class="loan-title text-break stretched-link">{{ loan.student.department }} {{ loan.student.grade }}年 {{ loan.student.user.name }}</a>
                         <div class="loan-meta">
                             「{{ loan.book.title }}」
                         </div>

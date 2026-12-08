@@ -100,7 +100,7 @@
     </div>
     <div>
       <span class="label">氏名</span>
-      <span class="value">{{ student.student_name }}</span>
+      <span class="value">{{ student.user.name }}</span>
       <small class="text-body-secondary ms-2">{{ student.student_no }}</small>
     </div>
   </div>
@@ -127,9 +127,9 @@
               <a href="{% url 'manager:rental_detail' rental_id=rental.id %}"
                  class="stretched-link link-body-emphasis text-decoration-none">{{ rental.book.title }}</a>
             </td>
-            <td>{{ rental.checkout_date|date:"Y/m/d" }}</td>
+            <td>{{ rental.checkout_at|date:"Y/m/d H:i" }}</td>
             <td>{{ rental.due_date|date:"Y/m/d" }}</td>
-            <td>{{ rental.return_date|date:"Y/m/d"|default:"―" }}</td>
+            <td>{{ rental.returned_at|date:"Y/m/d H:i"|default:"―" }}</td>
             <td class="text-center">
               {% if rental.is_lost %}
                 <span class="badge text-bg-dark">紛失</span>
@@ -209,9 +209,9 @@
             {% for error in form.student_no.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
           </div>
           <div class="mb-3">
-            <label for="{{ form.student_name.id_for_label }}" class="form-label">氏名</label>
-            {{ form.student_name }}
-            {% for error in form.student_name.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+            <label for="{{ form.name.id_for_label }}" class="form-label">氏名</label>
+            {{ form.name }}
+            {% for error in form.name.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
           </div>
           <div class="mb-3">
             <label for="{{ form.department.id_for_label }}" class="form-label">学科</label>
@@ -249,7 +249,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
         </div>
         <div class="modal-body">
-          {{ student.student_name }} さんのアカウントを無効化します。よろしいですか？
+          {{ student.user.name }} さんのアカウントを無効化します。よろしいですか？
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
@@ -270,7 +270,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
         </div>
         <div class="modal-body">
-          {{ student.student_name }} さんのアカウントを有効に戻します。よろしいですか？
+          {{ student.user.name }} さんのアカウントを有効に戻します。よろしいですか？
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>

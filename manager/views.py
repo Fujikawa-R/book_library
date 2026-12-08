@@ -51,7 +51,7 @@ def book_list(request):
     books = Book.objects.annotate(
         lending=Count(
             "rentals",
-            filter=Q(rentals__return_date__isnull=True, rentals__is_lost=False),
+            filter=Q(rentals__returned_at__isnull=True, rentals__is_lost=False),
         )
     ).annotate(available=F("total_copies") - F("lending"))
 
@@ -242,6 +242,9 @@ def _detach_tags(book, tag_ids):
     BookTag.objects.filter(book=book, tag_id__in=tag_ids).update(is_active=False)
  
  
+SHELF_MAX_LENGTH = Book._meta.get_field("shelf").max_length
+
+
 @admin_required
 def book_detail(request, isbn):
     book = get_object_or_404(Book, isbn=isbn)
@@ -266,7 +269,9 @@ def book_detail(request, isbn):
                     book.total_copies = copies
                 # 概要は空にもできる（長すぎる分は切り詰める）
                 book.description = request.POST.get("description", "").strip()[:DESCRIPTION_MAX_LENGTH]
-                book.save(update_fields=["title", "author", "total_copies", "description"])
+                # 本棚は空にもできる（長すぎる分は切り詰める）
+                book.shelf = request.POST.get("shelf", "").strip()[:SHELF_MAX_LENGTH]
+                book.save(update_fields=["title", "author", "total_copies", "description", "shelf"])
  
                 # 既存タグの名前変更と、「タグを追加」で作った空行の新規タグ
                 current_ids = [t.pk for t in _get_tags(book)]
@@ -305,7 +310,7 @@ def book_detail(request, isbn):
     # 今この本を借りている生徒（返却も紛失もしていない貸出）。返却期限が近い順
     today = timezone.localdate()
     current_rentals = list(
-        book.rentals.filter(return_date__isnull=True, is_lost=False)
+        book.rentals.filter(returned_at__isnull=True, is_lost=False)
         .select_related("student__department")
         .order_by("due_date", "pk")
     )
@@ -354,7 +359,7 @@ def user_list(request):
 
     if keyword:
         students = students.filter(
-            Q(student_name__icontains=keyword) | Q(student_no__icontains=keyword)
+            Q(user__name__icontains=keyword) | Q(student_no__icontains=keyword)
         )
     if department:
         students = students.filter(department_id=department)
@@ -408,7 +413,7 @@ def _get_student(user_id):
 
 
 def _render_user_detail(request, student, form):
-    rentals = student.rentals.select_related("book").order_by("-checkout_date", "-id")
+    rentals = student.rentals.select_related("book").order_by("-checkout_at", "-id")
     graduation_logs = student.graduation_logs.select_related("changed_by")
     # 編集モーダルで学科・入学年を変えたとき、卒業日を一緒にずらすために使う
     course_years = {
@@ -445,15 +450,22 @@ def user_edit(request, user_id):
     student.graduation_on = form.cleaned_data["graduation_on"]
     # 変わった項目だけ保存する（同時に行われた無効化などを上書きしない）
     fields = {
-        name for name in ("student_no", "student_name", "department", "enrollment_year", "graduation_on")
+        name for name in ("student_no", "department", "enrollment_year", "graduation_on")
         if getattr(student, name) != getattr(original, name)
     }
-    if not fields:
+    # 氏名は User に保存する
+    name = form.cleaned_data["name"]
+    name_changed = name != original.user.name
+    if not fields and not name_changed:
         messages.info(request, "変更はありません。")
         return redirect("manager:user_detail", user_id=user_id)
 
     with transaction.atomic():
-        student.save(update_fields=sorted(fields))
+        if fields:
+            student.save(update_fields=sorted(fields))
+        if name_changed:
+            student.user.name = name
+            student.user.save(update_fields=["name"])
         if student.graduation_date != original.graduation_date:
             GraduationDateLog.objects.create(
                 student=student,
@@ -461,7 +473,7 @@ def user_edit(request, user_id):
                 graduation_before=original.graduation_date,
                 graduation_after=student.graduation_date,
             )
-    messages.success(request, f"{student.student_name} さんの情報を更新しました。")
+    messages.success(request, f"{student.user.name} さんの情報を更新しました。")
     return redirect("manager:user_detail", user_id=user_id)
 
 
@@ -623,7 +635,7 @@ def rental_list(request):
     soon_limit = today + timedelta(days=SOON_DAYS)
 
     rentals = (
-        Rental.objects.filter(return_date__isnull=True, is_lost=False)  # 貸出中のみ
+        Rental.objects.filter(returned_at__isnull=True, is_lost=False)  # 貸出中のみ
         .select_related("student", "book")
     )
 
@@ -635,16 +647,16 @@ def rental_list(request):
         rentals = rentals.filter(due_date__gt=soon_limit)
 
     if order == "asc":
-        rentals = rentals.order_by("checkout_date", "id")
+        rentals = rentals.order_by("checkout_at", "id")
     else:
-        rentals = rentals.order_by("-checkout_date", "-id")
+        rentals = rentals.order_by("-checkout_at", "-id")
 
     paginator = Paginator(rentals, 20)
     page_obj = paginator.get_page(request.GET.get("page"))
 
     # テンプレートが使う項目名（loaned_on / due_on / status）に合わせて付ける
     for r in page_obj:
-        r.loaned_on = r.checkout_date
+        r.loaned_on = r.checkout_on
         r.due_on = r.due_date
         if r.due_date < today:
             r.status = "overdue"
@@ -707,7 +719,7 @@ def rental_detail(request, rental_id):
     days_left = (rental.due_date - today).days  # 返却期限まであと何日（過ぎていればマイナス）
     if rental.is_lost:
         status, status_label = "lost", "紛失"
-    elif rental.return_date:
+    elif rental.returned_at:
         status, status_label = "returned", "返却済み"
     elif days_left < 0:
         status, status_label = "overdue", f"期限切れ（{-days_left}日超過）"
@@ -738,7 +750,7 @@ def rental_detail(request, rental_id):
         "notice_presets": _notice_presets(rental, today) if rental.is_lending else [],
         "notice_max_length": NOTICE_TEXT_MAX_LENGTH,
         "notices": rental.notices.select_related("notice_class", "admin_user").order_by("-sent_at", "-id"),
-        "slack_ready": slack.is_configured() and bool(rental.student.slack_id),
+        "slack_ready": slack.is_configured() and bool(rental.student.user.slack_id),
         "slack_configured": slack.is_configured(),
     })
 
@@ -760,7 +772,7 @@ def _notice_presets(rental, today):
         # {days} は期限超過なら「過ぎた日数」、それ以外は「残りの日数」（自動通知と同じ）
         days = -days_left if code == NoticeClass.Code.OVERDUE else days_left
         text = render_notice_text(
-            nc, name=rental.student.student_name, title=rental.book.title,
+            nc, name=rental.student.user.name, title=rental.book.title,
             due_date=f"{rental.due_date:%Y/%m/%d}", days=days,
         )
         presets.append({"id": nc.id, "name": nc.name, "text": text})
@@ -787,8 +799,8 @@ def rental_send_notice(request, rental_id):
     if not slack.is_configured():
         messages.error(request, "Slack の設定（SLACK_BOT_TOKEN）がないため、通知を送れません。")
         return back
-    if not rental.student.slack_id:
-        messages.error(request, f"{rental.student.student_name} さんは Slack ID が未登録のため、通知を送れません。")
+    if not rental.student.user.slack_id:
+        messages.error(request, f"{rental.student.user.name} さんは Slack ID が未登録のため、通知を送れません。")
         return back
 
     # 選んだひな形の種別で記録する（自由入力や想定外の値なら「個別通知」）
@@ -802,7 +814,7 @@ def rental_send_notice(request, rental_id):
         return back
 
     try:
-        slack.send_dm(rental.student.slack_id, text)
+        slack.send_dm(rental.student.user.slack_id, text)
         success = True
     except slack.SlackError:
         success = False
@@ -812,7 +824,7 @@ def rental_send_notice(request, rental_id):
         is_success=success, text=text, admin_user=request.user,
     )
     if success:
-        messages.success(request, f"{rental.student.student_name} さんに Slack で通知を送りました。")
+        messages.success(request, f"{rental.student.user.name} さんに Slack で通知を送りました。")
     else:
         messages.error(request, "Slack への送信に失敗しました。時間をおいてもう一度お試しください（履歴には失敗として残ります）。")
     return back
@@ -836,7 +848,7 @@ def _get_rental_reason(request, rental_id):
 @admin_required
 @require_POST
 def rental_force_return(request, rental_id):
-    """管理者による強制返却。返却日を今日にして、理由と処理した管理者を記録する。"""
+    """管理者による強制返却。返却日時を今にして、理由と処理した管理者を記録する。"""
     reason = _get_rental_reason(request, rental_id)
     if reason is None:
         return _back_to_rental(request, rental_id)
@@ -847,12 +859,13 @@ def rental_force_return(request, rental_id):
             messages.error(request, "この貸出はすでに返却済みか紛失になっています。")
             return _back_to_rental(request, rental_id)
 
-        # 貸出日より前の日付は入れられない（日付を後から直したデータなど）ので、そのときは貸出日にする
-        rental.return_date = max(timezone.localdate(), rental.checkout_date)
+        now = timezone.now()
+        # 貸出日時より前は入れられない（日時を後から直したデータなど）ので、そのときは貸出日時にする
+        rental.returned_at = max(now, rental.checkout_at)
         rental.admin_reason = reason
         rental.admin_user = request.user
-        rental.admin_processed_at = timezone.now()
-        rental.save(update_fields=["return_date", "admin_reason", "admin_user", "admin_processed_at"])
+        rental.admin_processed_at = now
+        rental.save(update_fields=["returned_at", "admin_reason", "admin_user", "admin_processed_at"])
 
         # 通知一覧に、普通の「返却」とは別の「強制返却」として出す
         notice_class = NoticeClass.objects.filter(code=NoticeClass.Code.FORCE_RETURN).first()
@@ -1010,7 +1023,7 @@ def notice_list(request):
     
     overdue_rentals = (
     Rental.objects.filter(
-        return_date__isnull=True, is_lost=False,
+        returned_at__isnull=True, is_lost=False,
         due_date__lt=timezone.localdate(),
     )
     .select_related("student", "book")
@@ -1238,20 +1251,20 @@ def user_deactivate(request, user_id):
     user = student.user
 
     if not user.is_active:
-        messages.info(request, f"{student.student_name} さんはすでに無効化されています。")
+        messages.info(request, f"{student.user.name} さんはすでに無効化されています。")
         return redirect("manager:user_detail", user_id=user_id)
 
     user.is_active = False
     user.save(update_fields=["is_active"])
 
-    lending = student.rentals.filter(return_date__isnull=True, is_lost=False).count()
+    lending = student.rentals.filter(returned_at__isnull=True, is_lost=False).count()
     if lending:
         messages.warning(
             request,
-            f"{student.student_name} さんを無効化しました。未返却の本が {lending} 冊あります。",
+            f"{student.user.name} さんを無効化しました。未返却の本が {lending} 冊あります。",
         )
     else:
-        messages.success(request, f"{student.student_name} さんを無効化しました。")
+        messages.success(request, f"{student.user.name} さんを無効化しました。")
     return redirect("manager:user_detail", user_id=user_id)
 
 
@@ -1265,7 +1278,7 @@ def user_reactivate(request, user_id):
     user = student.user
 
     if user.is_active:
-        messages.info(request, f"{student.student_name} さんは無効化されていません。")
+        messages.info(request, f"{student.user.name} さんは無効化されていません。")
         return redirect("manager:user_detail", user_id=user_id)
 
     user.is_active = True
@@ -1275,11 +1288,11 @@ def user_reactivate(request, user_id):
     if student.graduation_date < timezone.localdate():
         messages.warning(
             request,
-            f"{student.student_name} さんの無効化を取り消しました。"
+            f"{student.user.name} さんの無効化を取り消しました。"
             f"卒業日（{student.graduation_date:%Y/%m/%d}）を過ぎているため、卒業日を変更しないと次回の自動処理で再び無効化されます。",
         )
     else:
-        messages.success(request, f"{student.student_name} さんの無効化を取り消しました。")
+        messages.success(request, f"{student.user.name} さんの無効化を取り消しました。")
     return redirect("manager:user_detail", user_id=user_id)
 
 
@@ -1407,7 +1420,7 @@ def admin_list(request):
     # 管理者だけを出す（生徒・貸借PCは含めない）
     accounts = User.objects.filter(role=User.Role.ADMIN, is_active=(mode != "inactive"))
     if keyword:
-        accounts = accounts.filter(email__icontains=keyword)
+        accounts = accounts.filter(Q(email__icontains=keyword) | Q(name__icontains=keyword))
     accounts = accounts.order_by("-created_at", "-id")
 
     page_obj = Paginator(accounts, USER_PER_PAGE).get_page(request.GET.get("page"))

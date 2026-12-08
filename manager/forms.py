@@ -4,12 +4,14 @@ from django import forms
 from django.db.models import Q
 from django.utils import timezone
 
-from accounts.models import Department, Student
+from accounts.models import Department, Student, User
 from library.models import NoticeClass, NoticeDate
 
 
 class StudentForm(forms.ModelForm):
     """生徒情報（学籍番号・氏名・学科・入学年・卒業日）の編集フォーム。
+
+    氏名は User.name に保存するので、cleaned_data["name"] を呼び出し側で User に入れる。
 
     卒業日は Student.graduation_on に保存する。標準の卒業日（入学年 + 修業年限 + 延長 の3/31）と
     同じなら空にして、学科や入学年を変えたときに標準の卒業日に追従させる
@@ -19,6 +21,10 @@ class StudentForm(forms.ModelForm):
     ENROLLMENT_YEAR_MIN = 2000  # 新規登録（phone.views）と同じ
     GRADUATION_YEARS_MAX = 10  # 卒業日は入学年の4月2日〜入学年 + 10年の12月31日
 
+    name = forms.CharField(
+        label="氏名", max_length=User._meta.get_field("name").max_length,
+        widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+    )
     graduation_date = forms.DateField(
         label="卒業日", required=False,
         widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}, format="%Y-%m-%d"),
@@ -27,10 +33,9 @@ class StudentForm(forms.ModelForm):
 
     class Meta:
         model = Student
-        fields = ["student_no", "student_name", "department", "enrollment_year"]
+        fields = ["student_no", "department", "enrollment_year"]
         widgets = {
             "student_no": forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
-            "student_name": forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
             "department": forms.Select(attrs={"class": "form-select"}),
             "enrollment_year": forms.NumberInput(attrs={"class": "form-control"}),
         }
@@ -49,6 +54,7 @@ class StudentForm(forms.ModelForm):
             "min": self.ENROLLMENT_YEAR_MIN, "max": timezone.localdate().year,
         })
         if self.instance.pk:
+            self.initial.setdefault("name", self.instance.user.name)
             self.initial.setdefault("graduation_date", self.instance.graduation_date)
 
     def full_clean(self):

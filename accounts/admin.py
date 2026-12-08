@@ -12,12 +12,12 @@ class StudentInline(admin.StackedInline):
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     ordering = ("email",)
-    list_display = ("email", "role", "is_active", "is_staff")
+    list_display = ("email", "name", "role", "is_active", "is_staff")
     list_filter = ("role", "is_active", "is_staff")
-    search_fields = ("email",)
+    search_fields = ("email", "name")
     inlines = [StudentInline]
     fieldsets = (
-        (None, {"fields": ("email", "password", "role")}),
+        (None, {"fields": ("email", "password", "role", "name", "slack_id")}),
         ("権限", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
         ("日時", {"fields": ("last_login", "created_at")}),
     )
@@ -28,8 +28,8 @@ class CustomUserAdmin(UserAdmin):
 
 @admin.register(Student)
 class StudentAdmin(admin.ModelAdmin):
-    list_display = ("student_no", "student_name", "department", "enrollment_year")
-    search_fields = ("student_no", "student_name")
+    list_display = ("student_no", "user__name", "department", "enrollment_year")
+    search_fields = ("student_no", "user__name")
 
 
 admin.site.register(Department)

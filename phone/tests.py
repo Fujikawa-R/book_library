@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Department, Student, User
+from accounts.testing import at, make_student
 from library import slack
 from library.models import Book, Rental, Review
 
@@ -33,7 +34,7 @@ class SignupSlackTests(TestCase):
     def test_slack_id_saved(self, lookup):
         res = self.post()
         self.assertRedirects(res, reverse("phone:login"), fetch_redirect_response=False)
-        self.assertEqual(Student.objects.get(student_no="4250001").slack_id, "U123")
+        self.assertEqual(Student.objects.get(student_no="4250001").user.slack_id, "U123")
         lookup.assert_called_once_with("t.taro.sys25@morijyobi.ac.jp")
 
     @mock.patch("phone.views.slack.get_slack_id_by_email", return_value="U123")
@@ -142,7 +143,7 @@ class SignupSlackTests(TestCase):
     def test_skipped_without_token(self, lookup):
         self.post()
         lookup.assert_not_called()
-        self.assertIsNone(Student.objects.get(student_no="4250001").slack_id)
+        self.assertIsNone(Student.objects.get(student_no="4250001").user.slack_id)
 
 
 @override_settings(SLACK_BOT_TOKEN="xoxb-test")
@@ -154,8 +155,8 @@ class PasswordResetSlackTests(TestCase):
         cache.clear()  # 送信回数の制限をテストごとにリセット
         department = Department.objects.create(name="情報システム科")
         user = User.objects.create_user(self.email, "Very-Secret-pass123")
-        self.student = Student.objects.create(
-            user=user, student_no="4250001", student_name="テスト太郎",
+        self.student = make_student(
+            user=user, student_no="4250001", name="テスト太郎",
             slack_id="U123", department=department, enrollment_year=2025,
         )
 
@@ -195,8 +196,8 @@ class PasswordResetSlackTests(TestCase):
 
     @mock.patch("phone.views.slack.send_dm")
     def test_no_slack_id_not_sent(self, send_dm):
-        self.student.slack_id = None
-        self.student.save()
+        self.student.user.slack_id = None
+        self.student.user.save()
         self.post()
         send_dm.assert_not_called()
 
@@ -218,8 +219,8 @@ class ReviewPeriodTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user("s@example.com", "pass")
-        self.student = Student.objects.create(
-            user=self.user, student_no="1", student_name="生徒",
+        self.student = make_student(
+            user=self.user, student_no="1", name="生徒",
             department=Department.objects.create(name="口コミテスト科"), enrollment_year=2025,
         )
         self.book = Book.objects.create(title="本", isbn="9784000000001")
@@ -229,9 +230,9 @@ class ReviewPeriodTests(TestCase):
     def rent(self, returned_days_ago=None, **kwargs):
         today = timezone.localdate()
         if returned_days_ago is not None:
-            kwargs["return_date"] = today - timedelta(days=returned_days_ago)
+            kwargs["returned_at"] = at(today - timedelta(days=returned_days_ago))
         return Rental.objects.create(
-            student=self.student, book=self.book, checkout_date=today - timedelta(days=30), **kwargs)
+            student=self.student, book=self.book, checkout_at=at(today - timedelta(days=30)), **kwargs)
 
     def assertCanReview(self, expected):
         form = 'id="review-form"'
@@ -276,8 +277,8 @@ class ReviewPeriodTests(TestCase):
 
     def test_other_student(self):
         rental = self.rent()
-        rental.student = Student.objects.create(
-            user=User.objects.create_user("s2@example.com", "pass"), student_no="2", student_name="別",
+        rental.student = make_student(
+            user=User.objects.create_user("s2@example.com", "pass"), student_no="2", name="別",
             department=self.student.department, enrollment_year=2025,
         )
         rental.save()
@@ -348,9 +349,9 @@ class SignupWelcomeTests(TestCase):
 
     @mock.patch("library.slack.send_dm")
     def test_failed_signup_sends_nothing(self, send_dm, lookup):
-        Student.objects.create(
+        make_student(
             user=User.objects.create_user("other@morijyobi.ac.jp", "x"), student_no="4250001",
-            student_name="先客", department=self.department, enrollment_year=2025)
+            name="先客", department=self.department, enrollment_year=2025)
         self.post()  # 学籍番号が重複して登録できない
         send_dm.assert_not_called()
 
@@ -375,8 +376,8 @@ class AdminBookEditTests(TestCase):
 
     def test_student_does_not_see_menu(self):
         user = User.objects.create_user("s2@example.com", "pass")
-        Student.objects.create(
-            user=user, student_no="2", student_name="生徒",
+        make_student(
+            user=user, student_no="2", name="生徒",
             department=Department.objects.create(name="管理テスト科"), enrollment_year=2025,
         )
         self.client.force_login(user)

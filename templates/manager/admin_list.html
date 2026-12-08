@@ -103,7 +103,7 @@
 
                     <div class="min-w-0 flex-grow-1">
                         <div class="account-name fs-5 text-break">
-                            {{ account.email }}
+                            {{ account.name|default:account.email }}
                             {% if account.pk == request.user.pk %}
                                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">自分</span>
                             {% endif %}
@@ -111,6 +111,9 @@
                                 <span class="badge rounded-pill text-bg-secondary ms-1">無効</span>
                             {% endif %}
                         </div>
+                        {% if account.name %}
+                            <div class="small text-body-secondary text-break">{{ account.email }}</div>
+                        {% endif %}
                     </div>
 
                     <div class="account-dates text-end">

@@ -86,6 +86,7 @@ class Book(models.Model):
     # 本の内容紹介。追加時に openBD から取れればその文、取れなければ管理者が入力する（空でもよい）
     description = models.TextField("概要", blank=True)
     total_copies = models.PositiveIntegerField("冊数", default=1)  # 紛失時は減らす
+    shelf = models.CharField("本棚", max_length=50, blank=True)  # 本が置いてある本棚（例: A-3）
     is_suspended = models.BooleanField("貸出停止", default=False)
     created_at = models.DateTimeField("登録日時", default=timezone.now)
 
@@ -97,7 +98,7 @@ class Book(models.Model):
     @property
     def lending_count(self):
         """貸出中の冊数。紛失扱いのものは数えない。"""
-        return self.rentals.filter(return_date__isnull=True, is_lost=False).count()
+        return self.rentals.filter(returned_at__isnull=True, is_lost=False).count()
 
     @property
     def available_copies(self):
@@ -124,16 +125,16 @@ class BookTag(models.Model):
 # ---------------------------------------------------------------------------
 
 class Rental(models.Model):
-    """貸出記録。return_date が NULL の間は貸出中。"""
+    """貸出記録。returned_at が NULL の間は貸出中。"""
     student = models.ForeignKey(
         "accounts.Student", verbose_name="生徒", on_delete=models.PROTECT, related_name="rentals"
     )
     book = models.ForeignKey(
         Book, verbose_name="図書", on_delete=models.PROTECT, related_name="rentals"
     )
-    checkout_date = models.DateField("貸出日", default=timezone.localdate)
+    checkout_at = models.DateTimeField("貸出日時", default=timezone.now)
     due_date = models.DateField("返却期限", blank=True)  # 未指定なら save() で貸出日の3か月後を入れる
-    return_date = models.DateField("返却日", null=True, blank=True)
+    returned_at = models.DateTimeField("返却日時", null=True, blank=True)
     is_lost = models.BooleanField("紛失", default=False)
 
     # 管理者が「強制返却」「紛失」にしたときの記録（普通の返却では空のまま）
@@ -146,28 +147,38 @@ class Rental(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["student", "return_date"], name="rental_student_return_idx"),
-            models.Index(fields=["book", "return_date"], name="rental_book_return_idx"),
+            models.Index(fields=["student", "returned_at"], name="rental_student_return_idx"),
+            models.Index(fields=["book", "returned_at"], name="rental_book_return_idx"),
         ]
         constraints = [
             models.CheckConstraint(
-                condition=Q(return_date__isnull=True) | Q(return_date__gte=F("checkout_date")),
+                condition=Q(returned_at__isnull=True) | Q(returned_at__gte=F("checkout_at")),
                 name="rental_return_after_checkout",
             ),
         ]
 
     def save(self, *args, **kwargs):
         if self.due_date is None:
-            self.due_date = add_months(self.checkout_date, 3)
+            self.due_date = add_months(self.checkout_on, 3)
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.student} - {self.book}（{self.checkout_date}）"
+        return f"{self.student} - {self.book}（{self.checkout_on}）"
+
+    @property
+    def checkout_on(self):
+        """貸出日（日本時間の日付）。"""
+        return timezone.localdate(self.checkout_at)
+
+    @property
+    def returned_on(self):
+        """返却日（日本時間の日付）。未返却なら None。"""
+        return timezone.localdate(self.returned_at) if self.returned_at else None
 
     @property
     def is_lending(self):
         """貸出中かどうか。"""
-        return self.return_date is None and not self.is_lost
+        return self.returned_at is None and not self.is_lost
 
     @property
     def is_overdue(self):
@@ -176,7 +187,7 @@ class Rental(models.Model):
     @property
     def is_force_returned(self):
         """管理者が強制返却したか（理由つきで返却日が入っている）。"""
-        return self.admin_processed_at is not None and self.return_date is not None and not self.is_lost
+        return self.admin_processed_at is not None and self.returned_at is not None and not self.is_lost
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +212,8 @@ class Review(models.Model):
         "評価点", validators=[MinValueValidator(1), MaxValueValidator(5)]
     )
     comment = models.TextField("コメント", blank=True)
+    # 投稿した時点の学年。学年は年度で変わるので、表示には今の学年ではなくこれを使う。管理者の口コミは空
+    grade = models.PositiveSmallIntegerField("投稿時の学年", null=True, blank=True)
     created_at = models.DateTimeField("投稿日時", default=timezone.now)
     updated_at = models.DateTimeField("更新日時", auto_now=True)
     is_active = models.BooleanField("有効", default=True)  # ER図の is_deleted の逆
@@ -223,14 +236,22 @@ class Review(models.Model):
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        # 生徒の口コミは、初めて保存するときの学年を記録する（編集しても変えない）
+        if self.grade is None and self.student_id is not None:
+            self.grade = self.student.grade
+            if "update_fields" in kwargs and kwargs["update_fields"] is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "grade"}
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.book}：{self.point}点（{self.reviewer_name}）"
 
     @property
     def reviewer_name(self):
-        """画面に出す投稿者名。生徒は「学科/学年」、管理者は「先生」と表示する。"""
+        """画面に出す投稿者名。生徒は「学科/投稿時の学年」、管理者は「先生」と表示する。"""
         if self.student_id is not None:
-            return f"{self.student.department.name}/{self.student.grade}年"
+            return f"{self.student.department.name}/{self.grade or self.student.grade}年"
         return "先生"
 
     @property

@@ -140,7 +140,7 @@
             <tr>
                 <th scope="row">氏名</th>
                 <td>
-                    <a href="{% url 'manager:user_detail' user_id=student.user_id %}">{{ student.student_name }}</a>
+                    <a href="{% url 'manager:user_detail' user_id=student.user_id %}">{{ student.user.name }}</a>
                     {% if not student.user.is_active %}<span class="badge text-bg-secondary ms-1">無効</span>{% endif %}
                 </td>
             </tr>
@@ -157,7 +157,7 @@
             <tr class="section-row"><th colspan="2" scope="colgroup"><i class="bi bi-calendar3"></i> 日付</th></tr>
             <tr>
                 <th scope="row">貸出日</th>
-                <td>{{ rental.checkout_date|date:"Y/n/j" }}</td>
+                <td>{{ rental.checkout_at|date:"Y/n/j H:i" }}</td>
             </tr>
             <tr>
                 <th scope="row">返却期限</th>
@@ -166,8 +166,8 @@
             <tr>
                 <th scope="row">返却日</th>
                 <td>
-                    {% if rental.return_date %}
-                        {{ rental.return_date|date:"Y/n/j" }}
+                    {% if rental.returned_at %}
+                        {{ rental.returned_at|date:"Y/n/j H:i" }}
                     {% else %}
                         <span class="sub-text">未返却</span>
                     {% endif %}
@@ -275,8 +275,8 @@
             <div class="card-body">
                 {% if not slack_configured %}
                     <div class="alert alert-warning mb-3">Slack の設定（SLACK_BOT_TOKEN）がないため、通知を送れません。</div>
-                {% elif not student.slack_id %}
-                    <div class="alert alert-warning mb-3">{{ student.student_name }} さんは Slack ID が未登録のため、通知を送れません。</div>
+                {% elif not student.user.slack_id %}
+                    <div class="alert alert-warning mb-3">{{ student.user.name }} さんは Slack ID が未登録のため、通知を送れません。</div>
                 {% endif %}
 
                 <form method="post" action="{% url 'manager:rental_send_notice' rental_id=rental.id %}" id="notice-form">
@@ -294,7 +294,7 @@
                         <label for="notice-text" class="form-label">本文 <span class="text-danger">*</span></label>
                         <textarea class="form-control" id="notice-text" name="text" rows="5"
                                   maxlength="{{ notice_max_length }}" required>{{ notice_presets.0.text }}</textarea>
-                        <div class="form-text">{{ student.student_name }} さんに Slack の DM で送ります（{{ notice_max_length }}文字以内）。</div>
+                        <div class="form-text">{{ student.user.name }} さんに Slack の DM で送ります（{{ notice_max_length }}文字以内）。</div>
                     </div>
                     <div class="text-end">
                         <button type="submit" class="btn btn-primary px-4" id="notice-submit"
@@ -374,7 +374,7 @@
 
         // 送信前の確認と、二重送信の防止
         form.addEventListener("submit", function (e) {
-            if (!confirm("{{ student.student_name|escapejs }} さんに Slack で通知を送ります。よろしいですか？")) {
+            if (!confirm("{{ student.user.name|escapejs }} さんに Slack で通知を送ります。よろしいですか？")) {
                 e.preventDefault();
                 return;
             }

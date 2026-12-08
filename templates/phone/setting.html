@@ -42,16 +42,14 @@
         <form method="post" id="setting-form" class="setting-form">
             {% csrf_token %}
 
-            {% if student %}
-            <!-- 名前 -->
+            <!-- 名前（生徒・管理者とも） -->
             <div class="form-group">
                 <label for="student_name">名前</label>
                 <!-- 閲覧中は文字だけで見せる（入力欄は「変更」を押したときだけ出す） -->
-                <p class="setting-value">{{ student.student_name }}</p>
-                <input type="text" id="student_name" name="student_name" value="{{ student.student_name }}"
+                <p class="setting-value">{{ request.user.name|default:"未設定" }}</p>
+                <input type="text" id="student_name" name="student_name" value="{{ request.user.name }}"
                     autocomplete="name" maxlength="50" readonly required>
             </div>
-            {% endif %}
 
             <!-- メールアドレス -->
             <div class="form-group">
