@@ -31,16 +31,22 @@
                         id="search-input"
                         name="q"
                         placeholder="タイトル・著者名・タグ・ISBNで検索"
+                        aria-label="タイトル・著者名・タグ・ISBNで検索"
                         value="{{ query }}"
-                    >
-            </div>
-
-            <button type="submit" class="search-submit">
-                検索
+                        >
+                    </div>
+                    
+                    <button type="submit" class="search-submit">
+                        検索
             </button>
-            </div>
-
-            <!-- タグで絞り込み（図書詳細の口コミのタグ選択と同じ形。複数選ぶと全部付いている本だけ） -->
+        </div>
+        
+        <!-- ISBN検索 -->
+        <a href="{% url 'phone:isbn_scan' %}" class="isbn-button">
+            <span>▣</span>
+            バーコードで検索
+        </a>
+        <!-- タグで絞り込み（図書詳細の口コミのタグ選択と同じ形。複数選ぶと全部付いている本だけ） -->
             {% if tag_choices %}
             <div class="search-tags">
                 <div class="search-tags-head">
@@ -74,11 +80,6 @@
             <input type="hidden" name="sort" value="{{ sort }}">
         </form>
 
-        <!-- ISBN検索 -->
-        <a href="{% url 'phone:isbn_scan' %}" class="isbn-button">
-            <span>▣</span>
-            ISBNコードで検索
-        </a>
 
         <!-- 並び替え -->
         <div class="filter-area">
@@ -260,6 +261,38 @@
         });
 
         update();
+    })();
+
+    // 検索欄のプレースホルダーが見切れないように、入力欄の幅に収まる一番長い文言を使う
+    // （画面幅が変わったときも選び直す。読み上げ用の aria-label は常に全文）
+    (function () {
+        const input = document.getElementById("search-input");
+        if (!input) return;
+
+        const candidates = [
+            "タイトル・著者名・タグ・ISBNで検索",
+            "タイトル・著者・タグ・ISBN",
+            "タイトル・著者・ISBN",
+            "キーワードで検索",
+            "検索",
+        ];
+        const ctx = document.createElement("canvas").getContext("2d");
+
+        function fit() {
+            const style = getComputedStyle(input);
+            const available = input.clientWidth
+                - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            if (available <= 0) return;
+            ctx.font = style.font;
+            const text = candidates.find(function (c) {
+                return ctx.measureText(c).width <= available;
+            }) || candidates[candidates.length - 1];
+            input.placeholder = text;
+        }
+
+        window.addEventListener("resize", fit);
+        if (document.fonts) document.fonts.ready.then(fit);
+        fit();
     })();
 
     // スキャン画面の「ISBN を手で入力」から来たとき（#isbn）は検索欄にカーソルを置く
