@@ -21,7 +21,7 @@ def deactivate_graduates(today=None, dry_run=False):
         )
         .select_related("user", "department")
         .annotate(unreturned=Count(
-            "rentals", filter=Q(rentals__return_date__isnull=True, rentals__is_lost=False)
+            "rentals", filter=Q(rentals__returned_at__isnull=True, rentals__is_lost=False)
         ))
         .order_by("student_no")
     )

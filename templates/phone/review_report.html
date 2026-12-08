@@ -24,7 +24,7 @@
 
             <div class="target-top">
                 <span class="target-name">
-                    {% if review.student %}{{ review.student.student_name }}{% else %}先生{% endif %}
+                    {% if review.student %}{{ review.student.user.name }}{% else %}先生{% endif %}
                 </span>
                 <span class="target-point">★ {{ review.point }}/5</span>
             </div>

@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from accounts.graduation import deactivate_graduates
 from accounts.models import Department, Student, User
+from accounts.testing import at, make_student
 from library.models import Book, Rental
 
 
@@ -18,8 +19,8 @@ class DeactivateGraduatesTests(TestCase):
 
     def _student(self, no, year, **kwargs):
         user = User.objects.create_user(email=f"{no}@morijyobi.ac.jp", password="x")
-        return Student.objects.create(
-            user=user, student_no=no, student_name="生徒" + no,
+        return make_student(
+            user=user, student_no=no, name="生徒" + no,
             department=self.dept, enrollment_year=year, **kwargs,
         )
 
@@ -53,9 +54,9 @@ class DeactivateGraduatesTests(TestCase):
         self.assertEqual(deactivate_graduates(date(2027, 4, 1)), [])
 
     def test_unreturned_count(self):
-        for i, extra in enumerate([{}, {"return_date": date(2027, 3, 1)}, {"is_lost": True}]):
+        for i, extra in enumerate([{}, {"returned_at": at(date(2027, 3, 1))}, {"is_lost": True}]):
             book = Book.objects.create(title=f"本{i}", isbn=f"978000000000{i}")
-            Rental.objects.create(student=self.student, book=book, checkout_date=date(2027, 2, 1), **extra)
+            Rental.objects.create(student=self.student, book=book, checkout_at=at(date(2027, 2, 1)), **extra)
         self.assertEqual(deactivate_graduates(date(2027, 4, 1))[0].unreturned, 1)
         self.assertFalse(self.is_active(self.student))
 

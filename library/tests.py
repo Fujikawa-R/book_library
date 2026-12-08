@@ -57,6 +57,7 @@ from django.test import TestCase  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
 from accounts.models import Department, Student, User  # noqa: E402
+from accounts.testing import at, make_student  # noqa: E402
 from library import notices  # noqa: E402
 from library.models import AdminNotice, Book, Notice, Rental  # noqa: E402
 
@@ -76,12 +77,12 @@ class SendNoticesTests(TestCase):
 
     def _student(self, dept, no, slack_id, year):
         user = User.objects.create_user(email=f"s{no}@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
-        return Student.objects.create(user=user, student_no=no, student_name=f"生徒{no}",
+        return make_student(user=user, student_no=no, name=f"生徒{no}",
                                       department=dept, enrollment_year=year, slack_id=slack_id)
 
     def _rental(self, due, student=None):
         return Rental.objects.create(student=student or self.student, book=self.book,
-                                     checkout_date=due - timedelta(days=90), due_date=due)
+                                     checkout_at=at(due - timedelta(days=90)), due_date=due)
 
     def _log(self, rental, code, day):
         Notice.objects.create(student=rental.student, rental=rental,
@@ -105,7 +106,7 @@ class SendNoticesTests(TestCase):
     def test_returned_rental_ignored(self, send_dm):
         today = date(2026, 11, 10)
         r = self._rental(today + timedelta(days=3))
-        r.return_date = today
+        r.returned_at = at(today)
         r.save()
         self.assertEqual(notices.send_notices(today).sent, 0)
 
@@ -135,7 +136,7 @@ class SendNoticesTests(TestCase):
     def test_graduation_daily_from_feb1(self, send_dm):
         self._rental(date(2027, 5, 1))
         Rental.objects.create(student=self.student, book=Book.objects.create(title="Python", isbn="9780000000002"),
-                              checkout_date=date(2027, 1, 10), due_date=date(2027, 4, 10))
+                              checkout_at=at(date(2027, 1, 10)), due_date=date(2027, 4, 10))
         self.assertEqual(notices.send_notices(date(2027, 1, 31)).sent, 0)
         self.assertEqual(notices.send_notices(date(2027, 2, 1)).sent, 1)  # 2冊まとめて1通
         text = send_dm.call_args.args[1]
@@ -155,8 +156,8 @@ class SendNoticesTests(TestCase):
 
     # --- 共通 ---
     def test_no_slack_id_skipped(self, send_dm):
-        self.student.slack_id = None
-        self.student.save()
+        self.student.user.slack_id = None
+        self.student.user.save()
         today = date(2026, 11, 10)
         self._rental(today + timedelta(days=1))
         result = notices.send_notices(today)
@@ -210,11 +211,11 @@ class NoticeClassCodeTests(TestCase):
         NoticeClass.objects.filter(code="due_soon").update(name="もうすぐ期限です")
         dept = Department.objects.create(name="情報システム科")
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
-        student = Student.objects.create(user=user, student_no="1", student_name="生徒",
+        student = make_student(user=user, student_no="1", name="生徒",
                                          department=dept, enrollment_year=2025, slack_id="U1")
         today = date(2026, 11, 10)
         Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000009"),
-                              checkout_date=today - timedelta(days=80), due_date=today + timedelta(days=3))
+                              checkout_at=at(today - timedelta(days=80)), due_date=today + timedelta(days=3))
         self.assertEqual(notices.send_notices(today).sent, 1)
         self.assertEqual(NoticeClass.objects.filter(name="返却期限前").count(), 0)  # 名前で新しく作られない
 
@@ -262,11 +263,11 @@ class ScheduledNoticeTests(TestCase):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
         # 2026年入学・2年制 → 卒業 2028/3/31（2027年の卒業前通知の対象外）
-        self.student = Student.objects.create(user=user, student_no="1", student_name="生徒",
+        self.student = make_student(user=user, student_no="1", name="生徒",
                                               department=dept, enrollment_year=2026, slack_id="U1")
         self.rental = Rental.objects.create(
             student=self.student, book=Book.objects.create(title="本A", isbn="9780000000011"),
-            checkout_date=date(2026, 11, 1), due_date=date(2027, 2, 1))
+            checkout_at=at(date(2026, 11, 1)), due_date=date(2027, 2, 1))
         self.notice_class = NoticeClass.objects.create(
             name="返却のお願い", target=NoticeClass.Target.LENDING,
             text="{name}さん 借りている本:\n{title}\n一番近い期限 {due_date}（あと{days}日）")
@@ -288,7 +289,7 @@ class ScheduledNoticeTests(TestCase):
 
     def test_returned_student_not_notified(self, send_dm):
         self.add_date(notice_month=1, notice_day=10)
-        self.rental.return_date = date(2027, 1, 5)
+        self.rental.returned_at = at(date(2027, 1, 5))
         self.rental.save()
         self.assertEqual(notices.send_notices(date(2027, 1, 10)).sent, 0)
 
@@ -456,7 +457,7 @@ class MaxLoansTests(TestCase):
         self.url = reverse("manager:site_setting")
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test", role=User.Role.STUDENT)
-        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
                                               department=dept, enrollment_year=2025)
         self.books = [Book.objects.create(title=f"本{i}", isbn=_isbn13(f"97840000000{i}")) for i in range(4)]
         self.lender = User.objects.create_user("lender@example.com", "pass", role=User.Role.LENDER)
@@ -524,7 +525,7 @@ class MaxLoansTests(TestCase):
         self._save("3")
         self._lend(self.books[:3])
         self._save("1")  # 減らしても、借りている本はそのまま
-        self.assertEqual(Rental.objects.filter(student=self.student, return_date__isnull=True).count(), 3)
+        self.assertEqual(Rental.objects.filter(student=self.student, returned_at__isnull=True).count(), 3)
         res = self._lend(self.books[3:])
         self.assertContains(res, "同時に借りられるのは1冊までです", status_code=400)
 
@@ -638,13 +639,13 @@ class ReviewRequestTests(TestCase):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
                                         role=User.Role.STUDENT)
-        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
                                               department=dept, enrollment_year=2025, slack_id="U1")
         self.book = Book.objects.create(title="Django入門", isbn="9784000000001")
         today = timezone.localdate()
         self.rental = Rental.objects.create(student=self.student, book=self.book,
-                                            checkout_date=today - timedelta(days=7),
-                                            due_date=today + timedelta(days=30), return_date=today)
+                                            checkout_at=at(today - timedelta(days=7)),
+                                            due_date=today + timedelta(days=30), returned_at=at(today))
 
     def _sent_notices(self):
         return Notice.objects.filter(notice_class__code="review_request")
@@ -669,7 +670,7 @@ class ReviewRequestTests(TestCase):
         send_dm.assert_not_called()
 
     def test_skip_without_slack_id(self, send_dm):
-        Student.objects.filter(pk=self.student.pk).update(slack_id="")
+        User.objects.filter(pk=self.student.user_id).update(slack_id="")
         notices.send_review_requests([self.rental.id], "https://example.test")
         send_dm.assert_not_called()
 
@@ -687,7 +688,7 @@ class ReviewRequestTests(TestCase):
     @override_settings(SITE_URL="https://yomyom.example.test", ALLOWED_HOSTS=["testserver"])
     def test_lender_return_sends_request(self, send_dm):
         """貸借PCで返却すると、評価のお願いが送られる（スレッドはその場で実行して確かめる）。"""
-        Rental.objects.filter(pk=self.rental.pk).update(return_date=None)
+        Rental.objects.filter(pk=self.rental.pk).update(returned_at=None)
         lender = User.objects.create_user(email="lender@morijyobi.ac.jp", password="pw-for-test",
                                           role=User.Role.LENDER)
         self.client.force_login(lender)
@@ -707,7 +708,7 @@ class ReviewRequestTests(TestCase):
                                    {"student_id": "4250001", "password": "pw-for-test"})
         self.assertEqual(res.status_code, 302)
         self.rental.refresh_from_db()
-        self.assertIsNotNone(self.rental.return_date)
+        self.assertIsNotNone(self.rental.returned_at)
         _, text = send_dm.call_args.args
         self.assertIn("https://yomyom.example.test/phone/books/9784000000001/", text)
 
@@ -723,7 +724,7 @@ class PhoneSettingIconTests(TestCase):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
                                         role=User.Role.STUDENT)
-        Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        make_student(user=user, student_no="4250001", name="生徒",
                                department=dept, enrollment_year=2025)
         res = self._get(user)
         self.assertContains(res, 'class="student-icon"')
@@ -743,7 +744,7 @@ class ForceReturnAdminNoticeTests(TestCase):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
                                         role=User.Role.STUDENT)
-        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
                                               department=dept, enrollment_year=2025)
         self.book = Book.objects.create(title="Django入門", isbn="9784000000001")
         self.rental = Rental.objects.create(student=self.student, book=self.book)
@@ -869,7 +870,7 @@ class MypageLoanLimitTests(TestCase):
     def setUp(self):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
-        self.student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
                                               department=dept, enrollment_year=2025)
         self.client.force_login(user)
         setting = SiteSetting.load()
@@ -928,7 +929,7 @@ class ManagerBookDetailBorrowersTests(TestCase):
 
     def _student(self, no, name):
         user = User.objects.create_user(email=f"s{no}@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
-        return Student.objects.create(user=user, student_no=no, student_name=name,
+        return make_student(user=user, student_no=no, name=name,
                                       department=self.dept, enrollment_year=2025)
 
     def test_lists_only_current_borrowers(self):
@@ -936,7 +937,7 @@ class ManagerBookDetailBorrowersTests(TestCase):
         lending = Rental.objects.create(student=self._student("4250001", "貸出中さん"), book=self.book,
                                         due_date=today - timedelta(days=2))
         Rental.objects.create(student=self._student("4250002", "返却済みさん"), book=self.book,
-                              checkout_date=today - timedelta(days=5), return_date=today)
+                              checkout_at=at(today - timedelta(days=5)), returned_at=at(today))
         Rental.objects.create(student=self._student("4250003", "紛失さん"), book=self.book, is_lost=True)
 
         res = self.client.get(reverse("manager:book_detail", args=[self.book.isbn]))
@@ -958,7 +959,7 @@ class ManagerBookListStockTests(TestCase):
     def test_shows_counts(self):
         dept = Department.objects.create(name="情報システム科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=2025)
         book = Book.objects.create(title="Django入門", isbn="9784000000001", total_copies=3)
         Rental.objects.create(student=student, book=book)
@@ -980,7 +981,7 @@ class PhoneSettingDepartmentTests(TestCase):
         self.other = Department.objects.create(name="高度情報科", course_years=4)
         self.user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
                                              role=User.Role.STUDENT)
-        self.student = Student.objects.create(user=self.user, student_no="4250001", student_name="生徒",
+        self.student = make_student(user=self.user, student_no="4250001", name="生徒",
                                               department=self.dept, enrollment_year=2025)
         self.client.force_login(self.user)
 
@@ -996,7 +997,7 @@ class PhoneSettingDepartmentTests(TestCase):
         })
         self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
         self.student.refresh_from_db()
-        self.assertEqual((self.student.student_name, self.student.department), ("新しい名前", self.dept))
+        self.assertEqual((User.objects.get(pk=self.student.user_id).name, self.student.department), ("新しい名前", self.dept))
 
     def test_can_save_without_department(self):
         res = self.client.post(reverse("phone:setting"), {
@@ -1004,4 +1005,62 @@ class PhoneSettingDepartmentTests(TestCase):
         })
         self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
         self.student.refresh_from_db()
-        self.assertEqual(self.student.student_name, "名前だけ変更")
+        self.assertEqual(User.objects.get(pk=self.student.user_id).name, "名前だけ変更")
+
+
+# ---------------------------------------------------------------------------
+# 口コミの投稿時の学年・貸出日時
+# ---------------------------------------------------------------------------
+
+from datetime import datetime  # noqa: E402
+
+
+class ReviewGradeTests(TestCase):
+    def setUp(self):
+        dept = Department.objects.create(name="学科", course_years=3)
+        user = User.objects.create_user(email="s@morijyobi.ac.jp", password="x")
+        self.student = make_student(user=user, name="生徒", student_no="1", department=dept,
+                                    enrollment_year=timezone.localdate().year - 1)
+        self.book = Book.objects.create(title="本", isbn="9784000000001")
+
+    def test_grade_is_recorded_on_create(self):
+        review = Review.objects.create(student=self.student, book=self.book, point=4)
+        self.assertEqual(review.grade, self.student.grade)
+
+    def test_grade_is_kept_on_update(self):
+        review = Review.objects.create(student=self.student, book=self.book, point=4)
+        Review.objects.filter(pk=review.pk).update(grade=1)
+        review.refresh_from_db()
+        review.point = 5
+        review.save(update_fields=["point"])
+        review.refresh_from_db()
+        self.assertEqual(review.grade, 1)
+        self.assertEqual(review.reviewer_name, "学科/1年")
+
+    def test_admin_review_has_no_grade(self):
+        admin = User.objects.create_user(email="a@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        review = Review.objects.create(admin_user=admin, book=self.book, point=3)
+        self.assertIsNone(review.grade)
+        self.assertEqual(review.reviewer_name, "先生")
+
+
+class RentalDateTimeTests(TestCase):
+    def setUp(self):
+        dept = Department.objects.create(name="学科", course_years=3)
+        user = User.objects.create_user(email="s@morijyobi.ac.jp", password="x")
+        self.student = make_student(user=user, name="生徒", student_no="1", department=dept,
+                                    enrollment_year=timezone.localdate().year)
+        self.book = Book.objects.create(title="本", isbn="9784000000001")
+
+    def test_checkout_records_time_and_due_date(self):
+        rental = Rental.objects.create(student=self.student, book=self.book, checkout_at=at(date(2026, 11, 30), 18))
+        self.assertEqual(rental.checkout_at.hour, 18)
+        self.assertEqual(rental.checkout_on, date(2026, 11, 30))
+        self.assertEqual(rental.due_date, date(2027, 2, 28))  # 3か月後（月末は丸める）
+
+    def test_checkout_on_uses_local_date(self):
+        # 日本時間 0:30 は UTC では前日だが、貸出日は日本時間の日付になる
+        rental = Rental.objects.create(student=self.student, book=self.book,
+                                       checkout_at=timezone.make_aware(datetime(2026, 12, 1, 0, 30)))
+        self.assertEqual(rental.checkout_on, date(2026, 12, 1))
+        self.assertIsNone(rental.returned_on)

@@ -1,11 +1,13 @@
 from datetime import date, timedelta
+from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 
 from accounts.models import Department, GraduationDateLog, Student, User
-from library.models import NoticeClass, NoticeDate
+from accounts.testing import at, make_student
+from library.models import Book, NoticeClass, NoticeDate
 from manager.forms import StudentForm
 
 
@@ -243,13 +245,13 @@ class UserEditTests(TestCase):
 
     def make_student(self, no, name):
         user = User.objects.create_user(email=f"{no}@morijyobi.ac.jp", password="x")
-        return Student.objects.create(
-            user=user, student_no=no, student_name=name, department=self.dept, enrollment_year=self.year,
+        return make_student(
+            user=user, student_no=no, name=name, department=self.dept, enrollment_year=self.year,
         )
 
     def post(self, **kwargs):
         return self.client.post(self.url, {
-            "student_no": "4250001", "student_name": "生徒一",
+            "student_no": "4250001", "name": "生徒一",
             "department": self.dept.pk, "enrollment_year": self.year, **kwargs,
         })
 
@@ -258,7 +260,7 @@ class UserEditTests(TestCase):
         self.assertContains(res, text)
         self.assertContains(res, 'getElementById("editModal")')  # モーダルを開き直す
         after = Student.objects.get(pk=self.student.pk)
-        for f in ("student_no", "student_name", "department_id", "enrollment_year"):
+        for f in ("student_no", "department_id", "enrollment_year"):
             self.assertEqual(getattr(after, f), getattr(self.student, f))
 
     def test_detail_shows_form_closed(self):
@@ -267,12 +269,12 @@ class UserEditTests(TestCase):
         self.assertNotContains(res, 'getElementById("editModal")')
 
     def test_edit_all_fields(self):
-        res = self.post(student_no=" 4250009 ", student_name="新しい名前",
+        res = self.post(student_no=" 4250009 ", name="新しい名前",
                         department=self.other.pk, enrollment_year=self.year - 1)
         self.assertRedirects(res, self.detail)
         s = Student.objects.get(pk=self.student.pk)
         self.assertEqual(
-            (s.student_no, s.student_name, s.department, s.enrollment_year),
+            (s.student_no, s.user.name, s.department, s.enrollment_year),
             ("4250009", "新しい名前", self.other, self.year - 1),
         )
 
@@ -283,8 +285,8 @@ class UserEditTests(TestCase):
         self.assert_rejected(self.post(student_no="4250002"), "student_no", "この学籍番号はすでに登録されています。")
 
     def test_blank_name_keeps_header(self):
-        res = self.post(student_name=" ", student_no="999")
-        self.assert_rejected(res, "student_name", "is-invalid")
+        res = self.post(name=" ", student_no="999")
+        self.assert_rejected(res, "name", "is-invalid")
         self.assertEqual(res.context["student"].student_no, "4250001")
 
     def test_year_out_of_range(self):
@@ -301,7 +303,7 @@ class UserEditTests(TestCase):
     def test_inactive_department_only_if_current(self):
         self.assert_rejected(self.post(department=self.closed.pk), "department")
         Student.objects.filter(pk=self.student.pk).update(department=self.closed)
-        self.assertRedirects(self.post(department=self.closed.pk, student_name="改名"), self.detail)
+        self.assertRedirects(self.post(department=self.closed.pk, name="改名"), self.detail)
 
     def test_permission_and_method(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
@@ -323,7 +325,7 @@ class RegularNoticeDeleteTests(TestCase):
         from library.models import AdminNotice, Book, Rental
         dept = Department.objects.create(name="学科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=timezone.localdate().year)
         rental = Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"))
         AdminNotice.objects.create(notice_class=nc, student=student, rental=rental)
@@ -381,10 +383,10 @@ class AdminNoticeCodeLookupTests(TestCase):
         NoticeClass.objects.filter(code=NoticeClass.Code.LONG_LOAN).update(name="長期貸出")
         dept = Department.objects.create(name="学科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=timezone.localdate().year)
         Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"),
-                              checkout_date=timezone.localdate() - timedelta(days=200))
+                              checkout_at=at(timezone.localdate() - timedelta(days=200)))
         call_command("create_admin_notices", stdout=StringIO())
         self.assertTrue(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.LONG_LOAN).exists())
 
@@ -397,7 +399,7 @@ class NoticeListAccessTests(TestCase):
         dept = Department.objects.create(name="学科", course_years=2)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
         self.student_user = user
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=timezone.localdate().year)
         rental = Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"))
         self.notice = AdminNotice.objects.create(
@@ -480,10 +482,10 @@ class AdminNoticeClassSeparationTests(TestCase):
         today = date(2027, 4, 1)
         dept = Department.objects.create(name="学科", course_years=4)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=2026)
         Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"),
-                              checkout_date=date(2027, 3, 1))
+                              checkout_at=at(date(2027, 3, 1)))
 
         # DB を直接書き換えて送り先を入れても、管理者向けの種別は送らない
         NoticeClass.objects.filter(pk=self.lend.pk).update(target=NoticeClass.Target.LENDING)
@@ -581,10 +583,10 @@ class RegularNoticeToggleTests(TestCase):
 
         dept = Department.objects.create(name="学科", course_years=4)
         user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
-        student = Student.objects.create(user=user, student_no="4250001", student_name="生徒",
+        student = make_student(user=user, student_no="4250001", name="生徒",
                                          department=dept, enrollment_year=2026)
         Rental.objects.create(student=student, book=Book.objects.create(title="本", isbn="9780000000001"),
-                              checkout_date=date(2027, 3, 1))
+                              checkout_at=at(date(2027, 3, 1)))
         today = date(2027, 4, 1)
         self.assertIn(self.scheduled, [nc for nc, _ in notices.find_scheduled(today)])
         NoticeClass.objects.filter(pk=self.scheduled.pk).update(is_enabled=False)
@@ -654,8 +656,8 @@ class GraduationDateEditTests(TestCase):
         self.dept = Department.objects.create(name="学科A", course_years=2)
         self.other = Department.objects.create(name="学科B", course_years=4)
         user = User.objects.create_user(email="4250001@morijyobi.ac.jp", password="x")
-        self.student = Student.objects.create(
-            user=user, student_no="4250001", student_name="生徒一", department=self.dept, enrollment_year=self.year,
+        self.student = make_student(
+            user=user, student_no="4250001", name="生徒一", department=self.dept, enrollment_year=self.year,
         )
         self.standard = date(self.year + 2, 3, 31)  # 入学年 + 修業年限 の3/31
         self.url = reverse("manager:user_edit", args=[user.pk])
@@ -663,7 +665,7 @@ class GraduationDateEditTests(TestCase):
 
     def post(self, **kwargs):
         data = {
-            "student_no": "4250001", "student_name": "生徒一",
+            "student_no": "4250001", "name": "生徒一",
             "department": self.dept.pk, "enrollment_year": self.year,
             "graduation_date": self.standard.isoformat(), **kwargs,
         }
@@ -725,7 +727,7 @@ class GraduationDateEditTests(TestCase):
 
     def test_no_change_has_no_log(self):
         res = self.client.post(self.url, {
-            "student_no": "4250001", "student_name": "生徒一",
+            "student_no": "4250001", "name": "生徒一",
             "department": self.dept.pk, "enrollment_year": self.year,
             "graduation_date": self.standard.isoformat(),
         }, follow=True)
@@ -735,9 +737,9 @@ class GraduationDateEditTests(TestCase):
     def test_name_change_keeps_graduation_and_has_no_log(self):
         custom = date(self.year + 2, 9, 30)
         Student.objects.filter(pk=self.student.pk).update(graduation_on=custom)
-        self.post(student_name="改名", graduation_date=custom.isoformat())
+        self.post(name="改名", graduation_date=custom.isoformat())
         s = self.reload()
-        self.assertEqual((s.student_name, s.graduation_on), ("改名", custom))
+        self.assertEqual((s.user.name, s.graduation_on), ("改名", custom))
         self.assertFalse(GraduationDateLog.objects.exists())
 
     def test_department_change_keeps_entered_graduation_date(self):
@@ -809,13 +811,13 @@ class ReportDetailBookLinkTests(TestCase):
         self.client.force_login(self.admin)
         dept = Department.objects.create(name="学科A", course_years=2)
         year = timezone.localdate().year
-        writer = Student.objects.create(
+        writer = make_student(
             user=User.objects.create_user(email="4250001@morijyobi.ac.jp", password="x"),
-            student_no="4250001", student_name="書いた人", department=dept, enrollment_year=year,
+            student_no="4250001", name="書いた人", department=dept, enrollment_year=year,
         )
-        reporter = Student.objects.create(
+        reporter = make_student(
             user=User.objects.create_user(email="4250002@morijyobi.ac.jp", password="x"),
-            student_no="4250002", student_name="通報した人", department=dept, enrollment_year=year,
+            student_no="4250002", name="通報した人", department=dept, enrollment_year=year,
         )
         self.book = Book.objects.create(title="テスト本", isbn="9784000000001")
         review = Review.objects.create(student=writer, book=self.book, point=3, comment="通報されたレビュー本文")
@@ -902,3 +904,73 @@ class AdminSignupLenderTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 405)
         self.client.force_login(lender)
         self.assertEqual(self.client.post(url).status_code, 403)
+
+
+class AdminSignupNameSlackTests(TestCase):
+    """管理者の作成：氏名を入れ、Slack ID はメールアドレスから取る。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.url = reverse("manager:admin_signup")
+
+    def post(self, **kwargs):
+        return self.client.post(self.url, {
+            "account_type": "admin", "admin-name": "新しい先生", "admin-email": "new@morijyobi.ac.jp",
+            "admin-password1": "Admin-pass-2026", "admin-password2": "Admin-pass-2026", **kwargs,
+        })
+
+    @override_settings(SLACK_BOT_TOKEN="xoxb-test")
+    @mock.patch("accounts.forms.slack.get_slack_id_by_email", return_value="UADMIN")
+    def test_name_and_slack_id_saved(self, lookup):
+        self.assertRedirects(self.post(), self.url)
+        user = User.objects.get(email="new@morijyobi.ac.jp")
+        self.assertEqual((user.name, user.slack_id, user.role), ("新しい先生", "UADMIN", User.Role.ADMIN))
+        lookup.assert_called_once_with("new@morijyobi.ac.jp")
+
+    @override_settings(SLACK_BOT_TOKEN="xoxb-test")
+    @mock.patch("accounts.forms.slack.get_slack_id_by_email")
+    def test_slack_user_not_found(self, lookup):
+        from library import slack
+        lookup.side_effect = slack.SlackUserNotFound
+        res = self.post()
+        self.assertContains(res, "Slackアカウントが見つかりません", status_code=400)
+        self.assertFalse(User.objects.filter(email="new@morijyobi.ac.jp").exists())
+
+    @override_settings(SLACK_BOT_TOKEN="xoxb-test")
+    @mock.patch("accounts.forms.slack.get_slack_id_by_email", return_value="UADMIN")
+    def test_slack_id_already_used(self, lookup):
+        User.objects.filter(pk=self.admin.pk).update(slack_id="UADMIN")
+        self.assertContains(self.post(), "すでに登録されています", status_code=400)
+
+    @override_settings(SLACK_BOT_TOKEN="")
+    @mock.patch("accounts.forms.slack.get_slack_id_by_email")
+    def test_skipped_without_token(self, lookup):
+        self.assertRedirects(self.post(), self.url)
+        lookup.assert_not_called()
+        self.assertIsNone(User.objects.get(email="new@morijyobi.ac.jp").slack_id)
+
+    def test_name_required(self):
+        self.post(**{"admin-name": ""})
+        self.assertFalse(User.objects.filter(email="new@morijyobi.ac.jp").exists())
+
+    def test_admin_list_search_by_name(self):
+        User.objects.filter(pk=self.admin.pk).update(name="山田先生")
+        res = self.client.get(reverse("manager:admin_list"), {"q": "山田"})
+        self.assertContains(res, "山田先生")
+        self.assertContains(res, "admin@morijyobi.ac.jp")
+
+
+class BookShelfTests(TestCase):
+    def setUp(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.book = Book.objects.create(title="本", author="著者", isbn="9784000000001")
+        self.url = reverse("manager:book_detail", args=[self.book.isbn])
+
+    def test_save_shelf(self):
+        self.client.post(self.url, {"action": "save", "title": "本", "author": "著者",
+                                    "total_copies": 1, "shelf": " A-3 "})
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.shelf, "A-3")
+        self.assertContains(self.client.get(self.url), 'value="A-3"')

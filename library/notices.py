@@ -119,7 +119,7 @@ def is_notice_day(notice_class, today):
 
 def _lending_rentals():
     return (
-        Rental.objects.filter(return_date__isnull=True, is_lost=False, student__user__is_active=True)
+        Rental.objects.filter(returned_at__isnull=True, is_lost=False, student__user__is_active=True)
         .select_related("student__user", "student__department", "book")
     )
 
@@ -135,7 +135,7 @@ def _render(notice_class, **values):
 
 def _send(student, notice_class, rentals, text, result, dry_run, sent_at):
     """1人に1通送り、対象の貸出ごとに Notice を記録する。"""
-    if not student.slack_id:
+    if not student.user.slack_id:
         result.skipped_no_slack.append(student)
         return
     if dry_run:
@@ -143,7 +143,7 @@ def _send(student, notice_class, rentals, text, result, dry_run, sent_at):
         result.deliveries.append((student, notice_class, rentals, True))
         return
     try:
-        slack.send_dm(student.slack_id, text)
+        slack.send_dm(student.user.slack_id, text)
         success = True
         result.sent += 1
     except slack.SlackError:
@@ -226,13 +226,13 @@ def send_notices(today=None, dry_run=False):
 
     notice_class, rentals = find_due_soon(today)
     for r in rentals:
-        text = _render(notice_class, name=r.student.student_name, title=r.book.title,
+        text = _render(notice_class, name=r.student.user.name, title=r.book.title,
                        due_date=f"{r.due_date:%Y/%m/%d}", days=(r.due_date - today).days)
         _send(r.student, notice_class, [r], text, result, dry_run, sent_at)
 
     notice_class, rentals = find_overdue(today)
     for r in rentals:
-        text = _render(notice_class, name=r.student.student_name, title=r.book.title,
+        text = _render(notice_class, name=r.student.user.name, title=r.book.title,
                        due_date=f"{r.due_date:%Y/%m/%d}", days=(today - r.due_date).days)
         _send(r.student, notice_class, [r], text, result, dry_run, sent_at)
 
@@ -245,7 +245,7 @@ def send_notices(today=None, dry_run=False):
                 deadline = student.graduation_date
             else:
                 deadline = min(r.due_date for r in rentals)
-            text = _render(notice_class, name=student.student_name, title=titles,
+            text = _render(notice_class, name=student.user.name, title=titles,
                            due_date=f"{deadline:%Y/%m/%d}", days=(deadline - today).days)
             _send(student, notice_class, rentals, text, result, dry_run, sent_at)
 
@@ -270,21 +270,21 @@ def send_review_requests(rental_ids, base_url):
         return 0
 
     rentals = (
-        Rental.objects.filter(pk__in=rental_ids, return_date__isnull=False)
+        Rental.objects.filter(pk__in=rental_ids, returned_at__isnull=False)
         .exclude(notices__notice_class=notice_class)
         .select_related("student", "book")
     )
     sent = 0
     for rental in rentals:
         student = rental.student
-        if not student.slack_id:
+        if not student.user.slack_id:
             continue
         if Review.objects.filter(student=student, book=rental.book, is_active=True).exists():
             continue
         url = base_url.rstrip("/") + reverse("phone:book_detail", kwargs={"isbn": rental.book.isbn})
-        text = _render(notice_class, name=student.student_name, title=rental.book.title, url=url)
+        text = _render(notice_class, name=student.user.name, title=rental.book.title, url=url)
         try:
-            slack.send_dm(student.slack_id, text)
+            slack.send_dm(student.user.slack_id, text)
             success = True
             sent += 1
         except slack.SlackError:
@@ -300,7 +300,7 @@ def send_welcome(student, base_url):
     Bot Token 未設定・Slack ID 未登録・送信失敗のときは送らずに False を返す（登録は止めない）。
     Notice は貸出に結びつく送信履歴なので、この通知は記録しない。
     """
-    if not slack.is_configured() or not student.slack_id:
+    if not slack.is_configured() or not student.user.slack_id:
         return False
     notice_class = NoticeClass.objects.filter(code=WELCOME).first()
     if notice_class is None:
@@ -308,10 +308,10 @@ def send_welcome(student, base_url):
         return False
 
     url = base_url.rstrip("/") + reverse("phone:mypage")
-    text = _render(notice_class, name=student.student_name, url=url)
+    text = _render(notice_class, name=student.user.name, url=url)
     try:
-        slack.send_dm(student.slack_id, text)
+        slack.send_dm(student.user.slack_id, text)
     except slack.SlackError:
-        logger.exception("アカウント登録の通知の送信に失敗しました: %s", student.slack_id)
+        logger.exception("アカウント登録の通知の送信に失敗しました: %s", student.user.slack_id)
         return False
     return True

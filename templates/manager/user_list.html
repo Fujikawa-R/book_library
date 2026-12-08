@@ -175,7 +175,7 @@
                                 <span class="badge rounded-pill text-bg-light border">{{ student.grade }}年</span>
                             {% endif %}
                             <span class="text-body-secondary">{{ student.department.name }}</span>
-                            <span class="user-name fs-5 text-break">{{ student.student_name }}</span>
+                            <span class="user-name fs-5 text-break">{{ student.user.name }}</span>
                             {% if mode == "inactive" %}
                                 <span class="badge text-bg-secondary">無効</span>
                             {% endif %}

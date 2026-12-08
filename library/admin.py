@@ -36,10 +36,10 @@ class TagAdmin(admin.ModelAdmin):
 
 @admin.register(Rental)
 class RentalAdmin(admin.ModelAdmin):
-    list_display = ("student", "book", "checkout_date", "due_date", "return_date", "is_lost")
+    list_display = ("student", "book", "checkout_at", "due_date", "returned_at", "is_lost")
     list_filter = ("is_lost",)
-    search_fields = ("student__student_no", "student__student_name", "book__title", "book__isbn")
-    date_hierarchy = "checkout_date"
+    search_fields = ("student__student_no", "student__user__name", "book__title", "book__isbn")
+    date_hierarchy = "checkout_at"
     raw_id_fields = ("student", "book")
 
 
@@ -52,7 +52,7 @@ class ReviewTagInline(admin.TabularInline):
 class ReviewAdmin(admin.ModelAdmin):
     list_display = ("book", "student", "admin_user", "point", "is_active", "created_at")
     list_filter = ("is_active", "point")
-    search_fields = ("book__title", "student__student_name", "admin_user__email", "comment")
+    search_fields = ("book__title", "student__user__name", "admin_user__email", "comment")
     raw_id_fields = ("student", "admin_user", "book")
     inlines = [ReviewTagInline]
 

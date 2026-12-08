@@ -73,9 +73,9 @@ def mypage(request):
     #       トークンはDB上で生徒に紐づいているので、読み取り側は token で TransactionQR を引けば生徒を特定できる
     qr_data = f"{transaction_qr.created_on:%Y%m%d}:{transaction_qr.token}"
 
-    rentals = student.rentals.select_related("book").order_by("-checkout_date")
-    current_rentals = list(rentals.filter(return_date__isnull=True, is_lost=False))
-    past_rentals = rentals.filter(return_date__isnull=False)
+    rentals = student.rentals.select_related("book").order_by("-checkout_at")
+    current_rentals = list(rentals.filter(returned_at__isnull=True, is_lost=False))
+    past_rentals = rentals.filter(returned_at__isnull=False)
 
     # 返却期限までの残り日数（マイナスなら延滞）
     for rental in current_rentals:
@@ -124,7 +124,7 @@ def check_student_name(name):
     """名前の入力チェック。問題があればエラーメッセージ、なければ None。"""
     if not name:
         return "名前を入力してください。"
-    if len(name) > Student._meta.get_field("student_name").max_length:
+    if len(name) > User._meta.get_field("name").max_length:
         return "名前は50文字以内で入力してください。"
     return None
 
@@ -171,8 +171,8 @@ def setting(request):
                 if email_enrollment_year_suffix(email) != str(student.enrollment_year)[-2:]:
                     email_error = "メールアドレスの入学年が登録済みの入学年と一致しません。"
 
-        # 名前は生徒のときだけ
-        name_error = check_student_name(student_name) if student else None
+        # 名前は生徒・管理者の両方で変更できる
+        name_error = check_student_name(student_name)
 
         if name_error:
             error = name_error
@@ -205,15 +205,12 @@ def setting(request):
             try:
                 with transaction.atomic():
                     request.user.email = email
+                    request.user.name = student_name
 
                     if new_password:
                         request.user.set_password(new_password)
 
                     request.user.save()
-
-                    if student is not None:
-                        student.student_name = student_name
-                        student.save(update_fields=["student_name"])
 
                 if new_password:
                     update_session_auth_hash(request, request.user)
@@ -298,7 +295,7 @@ def book_search(request):
 
         rental_count = Rental.objects.filter(
             book=book,
-            return_date__isnull=True,
+            returned_at__isnull=True,
             is_lost=False
         ).count()
 
@@ -342,7 +339,7 @@ def student_can_review(student, book):
     """生徒がその本の口コミを書けるか（貸出中、または返却から7日以内。紛失扱いの貸出は対象外）。"""
     oldest_return = timezone.localdate() - timedelta(days=REVIEW_DAYS_AFTER_RETURN)
     return Rental.objects.filter(student=student, book=book, is_lost=False).filter(
-        Q(return_date__isnull=True) | Q(return_date__gte=oldest_return)
+        Q(returned_at__isnull=True) | Q(returned_at__date__gte=oldest_return)
     ).exists()
 
 
@@ -497,7 +494,7 @@ def book_detail(request, isbn):
 
     rental_count = Rental.objects.filter(
         book=book,
-        return_date__isnull=True,
+        returned_at__isnull=True,
         is_lost=False
     ).count()
 
@@ -617,7 +614,7 @@ def signup(request):
             except slack.SlackError:
                 errors.append("Slackとの通信に失敗しました。時間をおいて再度お試しください。")
             else:
-                if Student.objects.filter(slack_id=slack_id).exists():
+                if User.objects.filter(slack_id=slack_id).exists():
                     errors.append("このSlackアカウントはすでに登録されています。")
 
         #登録
@@ -626,16 +623,16 @@ def signup(request):
                 user = User.objects.create_user(
                     email = email,
                     password=password1,
-                    role = User.Role.STUDENT
+                    role = User.Role.STUDENT,
+                    name = student_name,
+                    slack_id = slack_id,
                 )
 
                 student = Student.objects.create(
                     user = user,
                     student_no = student_id,
-                    student_name = student_name,
                     department = department,
                     enrollment_year = year,
-                    slack_id = slack_id,
                 )
 
             # 登録できたことを Slack で知らせる（送れなくても登録はそのまま進める）
@@ -784,7 +781,7 @@ def build_password_reset_url(request, user):
 def build_password_reset_message(student, url):
     """Slackに送る本文。"""
     return (
-        f"{student.student_name} さん\n"
+        f"{student.user.name} さん\n"
         "yom yom（図書管理システム）でパスワード再設定のリクエストを受け付けました。\n"
         "以下のURLを開いて、新しいパスワードを設定してください。\n\n"
         f"{url}\n\n"
@@ -835,14 +832,14 @@ class PhonePasswordResetView(PasswordResetView):
         # get_users: そのメールアドレスの有効なユーザー（パスワード設定済み）だけを返す
         for user in form.get_users(email):
             student = Student.objects.filter(user=user).first()
-            if student is None or not student.slack_id:
+            if student is None or not student.user.slack_id:
                 # 管理者や Slack ID 未登録の人には送れない
                 if settings.DEBUG:
                     reason = "生徒ではない（管理者）" if student is None else "Slack ID が未登録"
                     print(f"[パスワード再設定] 送信しませんでした: {reason}")
                 continue
             url = build_password_reset_url(self.request, user)
-            send_password_reset_to_slack(student.slack_id, build_password_reset_message(student, url))
+            send_password_reset_to_slack(student.user.slack_id, build_password_reset_message(student, url))
 
         return redirect(self.success_url)
 

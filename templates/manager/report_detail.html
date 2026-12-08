@@ -136,14 +136,14 @@
             <tr>
                 <th scope="row">通報者</th>
                 <td>
-                    {{ report.student.student_no }}　{{ report.student.grade }}年　{{ report.student.department }}　{{ report.student.student_name }}
+                    {{ report.student.student_no }}　{{ report.student.grade }}年　{{ report.student.department }}　{{ report.student.user.name }}
                 </td>
             </tr>
             <tr>
                 <th scope="row">口コミ投稿者</th>
                 <td>
                     {% if review.student %}
-                        {{ review.student.student_no }}　{{ review.student.grade }}年　{{ review.student.department }}　{{ review.student.student_name }}
+                        {{ review.student.student_no }}　{{ review.grade|default:review.student.grade }}年　{{ review.student.department }}　{{ review.student.user.name }}
                     {% else %}
                         管理者（{{ review.admin_user.email }}）
                     {% endif %}

@@ -31,11 +31,11 @@ class Command(BaseCommand):
 
         made_four = made_grad = 0
         rentals = (
-            Rental.objects.filter(return_date__isnull=True, is_lost=False)
+            Rental.objects.filter(returned_at__isnull=True, is_lost=False)
             .select_related("student", "student__department")
         )
         for r in rentals:
-            if add_months(r.checkout_date, 4) <= today:
+            if add_months(r.checkout_on, 4) <= today:
                 _, created = AdminNotice.objects.get_or_create(
                     notice_class=four, rental=r, defaults={"student": r.student}
                 )
