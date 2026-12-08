@@ -195,7 +195,8 @@ class NoticeClassCodeTests(TestCase):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
         self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request", "welcome",
-                                 "lend", "return", "long_loan", "graduating_soon", "force_return"})
+                                 "lend", "return", "long_loan", "graduating_soon", "force_return",
+                                 "shortcut_change"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
         # 0002 / 0006 で名前だけで作られた管理者向けの種別にも、作り直さずにコードが付く
         for name in ("貸出", "返却", "4か月貸出中", "卒業間近", "強制返却"):
@@ -587,6 +588,45 @@ class LenderLogoutShortcutTests(TestCase):
         self.client.force_login(lender)
         res = self.client.get(reverse("lender:standby"))
         self.assertContains(res, 'data-shortcut="Ctrl+Alt+K"')
+
+    def _shortcut_notices(self):
+        return AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.SHORTCUT_CHANGE)
+
+    def test_change_creates_admin_notice(self):
+        self._post("Ctrl+Alt+K")
+        notice = self._shortcut_notices().get()
+        self.assertEqual(
+            (notice.detail, notice.admin_user, notice.student, notice.rental, notice.is_seen),
+            ("Ctrl+Shift+Alt+L → Ctrl+Alt+K", self.admin, None, None, False),
+        )
+
+    def test_notice_is_shown_in_notice_list(self):
+        self._post("Ctrl+Alt+K")
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertContains(res, "ログアウトキー変更")
+        self.assertContains(res, "Ctrl+Shift+Alt+L → Ctrl+Alt+K")
+        self.assertContains(res, "admin@example.com")
+        self.assertContains(res, f'href="{self.url}"')
+
+    def test_reset_creates_notice_only_when_changed(self):
+        self._post("", reset="1")  # すでに既定値なので変わらない
+        self.assertFalse(self._shortcut_notices().exists())
+        self._post("Ctrl+Alt+K")
+        self._post("", reset="1")
+        self.assertEqual(
+            list(self._shortcut_notices().order_by("pk").values_list("detail", flat=True)),
+            ["Ctrl+Shift+Alt+L → Ctrl+Alt+K", "Ctrl+Alt+K → Ctrl+Shift+Alt+L"],
+        )
+
+    def test_same_or_invalid_value_creates_no_notice(self):
+        self._post("ctrl+shift+alt+l")  # 正規化すると今と同じ
+        self._post("L")  # 不正
+        self.assertFalse(self._shortcut_notices().exists())
+
+    def test_shortcut_notice_is_not_a_student_notice_class(self):
+        self.assertFalse(
+            NoticeClass.objects.for_students().filter(code=NoticeClass.Code.SHORTCUT_CHANGE).exists()
+        )
 
 
 @override_settings(SLACK_BOT_TOKEN="xoxb-test", SITE_URL="")

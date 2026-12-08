@@ -316,6 +316,7 @@ class NoticeClass(models.Model):
         LONG_LOAN = "long_loan", "4か月貸出中"
         GRADUATING_SOON = "graduating_soon", "卒業間近"
         FORCE_RETURN = "force_return", "強制返却"  # 管理者が manager で強制返却したとき
+        SHORTCUT_CHANGE = "shortcut_change", "ログアウトキー変更"  # システム設定で貸借PCのログアウトキーを変えたとき
 
     class Target(models.TextChoices):
         """定期通知（NoticeDate の日に送る通知）の送り先。"""
@@ -334,7 +335,9 @@ class NoticeClass(models.Model):
     is_enabled = models.BooleanField("定期通知を送る", default=True)
 
     # 管理者向けのアプリ内通知（AdminNotice）の種別。通知内容・送信設定の画面には出さない
-    ADMIN_CODES = frozenset({Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.FORCE_RETURN})
+    ADMIN_CODES = frozenset({
+        Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.FORCE_RETURN, Code.SHORTCUT_CHANGE,
+    })
 
     objects = NoticeClassQuerySet.as_manager()
 
@@ -444,15 +447,26 @@ class Notice(models.Model):
 
 
 class AdminNotice(models.Model):
-    """管理者向けのアプリ内通知（Slackは使わない）。貸出・返却・4か月貸出中・卒業間近などで作られる。"""
+    """管理者向けのアプリ内通知（Slackは使わない）。貸出・返却・4か月貸出中・卒業間近などで作られる。
+
+    貸出に関係しない通知（貸借PCのログアウトキー変更など）は student・rental が空で、
+    内容（detail）と操作した管理者（admin_user）を持つ。
+    """
     notice_class = models.ForeignKey(
         NoticeClass, verbose_name="通知種別", on_delete=models.PROTECT, related_name="admin_notices"
     )
     student = models.ForeignKey(
-        "accounts.Student", verbose_name="対象の生徒", on_delete=models.CASCADE, related_name="admin_notices"
+        "accounts.Student", verbose_name="対象の生徒", on_delete=models.CASCADE, related_name="admin_notices",
+        null=True, blank=True,
     )
     rental = models.ForeignKey(
-        Rental, verbose_name="対象の貸出", on_delete=models.CASCADE, related_name="admin_notices"
+        Rental, verbose_name="対象の貸出", on_delete=models.CASCADE, related_name="admin_notices",
+        null=True, blank=True,
+    )
+    detail = models.CharField("内容", max_length=200, blank=True)
+    admin_user = models.ForeignKey(
+        "accounts.User", verbose_name="操作した管理者", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="+",
     )
     created_at = models.DateTimeField("通知日時", default=timezone.now)
     is_seen = models.BooleanField("既読", default=False)  # 管理者全員で共通
@@ -467,4 +481,4 @@ class AdminNotice(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.notice_class}（{self.student}）"
+        return f"{self.notice_class}（{self.student or self.detail}）"
