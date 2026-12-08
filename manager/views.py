@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.contrib import messages
-from accounts.models import Department, GraduationDateLog, Student
+from accounts.models import Department, GraduationDateLog, Student, User
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
@@ -1407,15 +1407,35 @@ def admin_list(request):
     })
 
 
+def _lender_sessions(user):
+    """その貸借PCアカウントでログイン中のセッション（期限切れを除く）。"""
+    from django.contrib.sessions.models import Session
+
+    user_id = str(user.pk)
+    return [
+        session for session in Session.objects.filter(expire_date__gt=timezone.now())
+        if session.get_decoded().get("_auth_user_id") == user_id
+    ]
+
+
 @admin_required
 @require_http_methods(["GET", "POST"])
 def admin_signup(request):
-    """管理者 / 貸借用PC のアカウント作成。1ページに2つのフォームを置き、送られた種別のほうだけ処理する。"""
-    account_type = request.POST.get("account_type") if request.method == "POST" else "admin"
+    """管理者 / 貸借用PC のアカウント作成。1ページに2つのフォームを置き、送られた種別のほうだけ処理する。
+    貸借用PCのアカウントがすでにあるときは、作成フォームの代わりにそのアカウントの情報を出す。"""
+    account_type = request.POST.get("account_type") if request.method == "POST" else request.GET.get("type", "admin")
     if account_type not in ("admin", "lender"):
         account_type = "admin"
 
+    lenders = list(User.objects.filter(role=User.Role.LENDER).order_by("pk"))
+    for lender in lenders:
+        lender.is_logged_in = bool(_lender_sessions(lender))
+
     is_post = request.method == "POST"
+    if is_post and account_type == "lender" and lenders:
+        messages.error(request, "貸借用PCのアカウントはすでに作成されています。")
+        return redirect(f"{reverse('manager:admin_signup')}?type=lender")
+
     admin_form = AdminSignUpForm(request.POST if is_post and account_type == "admin" else None, prefix="admin")
     lender_form = LenderSignUpForm(request.POST if is_post and account_type == "lender" else None, prefix="lender")
     form = admin_form if account_type == "admin" else lender_form
@@ -1429,10 +1449,33 @@ def admin_signup(request):
             messages.error(request, "アカウントを作成できませんでした。すでに登録されている可能性があります。")
         else:
             messages.success(request, f"アカウントを作成しました（{user.email}）。")
+            if account_type == "lender":
+                return redirect(f"{reverse('manager:admin_signup')}?type=lender")
             return redirect("manager:admin_signup")
 
     return render(request, "manager/admin_signup.html", {
         "admin_form": admin_form,
         "lender_form": lender_form,
         "account_type": account_type,
+        "lenders": lenders,
     }, status=400 if is_post else 200)
+
+
+@admin_required
+@require_POST
+def lender_force_logout(request, user_id):
+    """管理者画面から貸借PCアカウントをログアウトさせる（そのアカウントのセッションをすべて消す）。"""
+    from django.core.cache import cache
+
+    lender = get_object_or_404(User, pk=user_id, role=User.Role.LENDER)
+    sessions = _lender_sessions(lender)
+    for session in sessions:
+        session.delete()
+    # 貸借PC側の隠しログアウトでパスワードを間違え続けたロックも解除する
+    cache.delete(f"lender_logout_fail:{lender.pk}")
+
+    if sessions:
+        messages.success(request, f"貸借用PC（{lender.email}）をログアウトさせました。")
+    else:
+        messages.info(request, f"貸借用PC（{lender.email}）はログインしていません。")
+    return redirect(f"{reverse('manager:admin_signup')}?type=lender")

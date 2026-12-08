@@ -833,3 +833,72 @@ class ReportDetailBookLinkTests(TestCase):
         res = self.client.get(reverse("phone:book_detail", args=[self.book.isbn]))
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, "通報されたレビュー本文")
+
+
+class AdminSignupLenderTests(TestCase):
+    """アカウント作成画面：貸借用PCのアカウントがあれば作成フォームの代わりに情報を出し、ログアウトさせられる。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(self.admin)
+        self.url = reverse("manager:admin_signup")
+
+    def lender_post(self, number=1):
+        return self.client.post(self.url, {
+            "account_type": "lender", "lender-number": number,
+            "lender-password1": "Lender-pass-2026", "lender-password2": "Lender-pass-2026",
+        })
+
+    def test_form_is_shown_when_no_lender(self):
+        res = self.client.get(self.url)
+        self.assertContains(res, 'name="lender-number"')
+        self.assertContains(res, "貸借用PCを作成")
+
+    def test_create_lender_then_info_is_shown(self):
+        res = self.lender_post()
+        self.assertRedirects(res, self.url + "?type=lender")
+        res = self.client.get(self.url + "?type=lender")
+        self.assertNotContains(res, 'name="lender-number"')
+        self.assertContains(res, "lender1@lender.invalid")
+        self.assertContains(res, "ログアウト中")
+        # 管理者の作成フォームはそのまま
+        self.assertContains(res, 'name="admin-email"')
+
+    def test_second_lender_cannot_be_created(self):
+        User.objects.create_lender(1, "Lender-pass-2026")
+        res = self.lender_post(number=2)
+        self.assertRedirects(res, self.url + "?type=lender")
+        self.assertEqual(User.objects.filter(role=User.Role.LENDER).count(), 1)
+
+    def test_force_logout(self):
+        lender = User.objects.create_lender(1, "Lender-pass-2026")
+        pc = self.client_class()
+        pc.force_login(lender)
+        self.assertEqual(pc.get(reverse("lender:standby")).status_code, 200)
+        self.assertContains(self.client.get(self.url), "ログイン中")
+
+        res = self.client.post(reverse("manager:lender_force_logout", args=[lender.pk]), follow=True)
+        self.assertContains(res, "ログアウトさせました。")
+        self.assertContains(res, "ログアウト中")
+        # 貸借PC側はログイン画面へ戻される
+        res = pc.get(reverse("lender:standby"))
+        self.assertEqual(res.status_code, 302)
+        self.assertIn(reverse("phone:login"), res["Location"])
+        # 管理者自身はログインしたまま
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_force_logout_when_not_logged_in(self):
+        lender = User.objects.create_lender(1, "Lender-pass-2026")
+        res = self.client.post(reverse("manager:lender_force_logout", args=[lender.pk]), follow=True)
+        self.assertContains(res, "ログインしていません。")
+
+    def test_force_logout_only_for_lender(self):
+        res = self.client.post(reverse("manager:lender_force_logout", args=[self.admin.pk]))
+        self.assertEqual(res.status_code, 404)
+
+    def test_force_logout_requires_admin_and_post(self):
+        lender = User.objects.create_lender(1, "Lender-pass-2026")
+        url = reverse("manager:lender_force_logout", args=[lender.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.force_login(lender)
+        self.assertEqual(self.client.post(url).status_code, 403)
