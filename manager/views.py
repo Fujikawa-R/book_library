@@ -1327,7 +1327,7 @@ def report_delete_review(request, report_id):
     return redirect("manager:report_detail", report_id=report_id)
 
 MAX_LOANS_RANGE = (1, MAX_LOANS_UPPER)  # 同時に借りられる冊数として設定できる範囲
-
+DUE_SOON_DAYS_RANGE = (1, 30)   # 返却期限の何日前に通知するかとして設定できる範囲
 
 @admin_required
 def site_setting(request):
@@ -1337,6 +1337,7 @@ def site_setting(request):
     field = SiteSetting._meta.get_field("book_tag_review_threshold")
     min_value, max_value = 1, 100
     loans_min, loans_max = MAX_LOANS_RANGE
+    due_soon_min, due_soon_max = DUE_SOON_DAYS_RANGE
 
     if request.method == "POST" and request.POST.get("section") == "loan":
         raw = request.POST.get("max_loans", "").strip()
@@ -1364,6 +1365,17 @@ def site_setting(request):
             messages.success(request, f"貸借PCのログアウトのショートカットキーを {value} にしました。")
         return redirect("manager:site_setting")
 
+    if request.method == "POST" and request.POST.get("section") == "due_soon":
+        raw = request.POST.get("due_soon_days", "").strip()
+        value = int(raw) if raw.isdecimal() else None
+        if value is None or not due_soon_min <= value <= due_soon_max:
+            messages.error(request, f"通知の送信日は{due_soon_min}〜{due_soon_max}の整数で入力してください。")
+        else:
+            setting.due_soon_days = value
+            setting.save()
+            messages.success(request, f"返却期限の{value}日前に通知するようにしました。")
+        return redirect("manager:site_setting")
+
     if request.method == "POST":
         raw = request.POST.get("book_tag_review_threshold", "").strip()
         try:
@@ -1386,6 +1398,9 @@ def site_setting(request):
         "loans_min": loans_min,
         "loans_max": loans_max,
         "loans_help_text": SiteSetting._meta.get_field("max_loans").help_text,
+        "due_soon_min": due_soon_min,
+        "due_soon_max": due_soon_max,
+        "due_soon_help_text": SiteSetting._meta.get_field("due_soon_days").help_text,
         "default_shortcut": DEFAULT_LENDER_LOGOUT_SHORTCUT,
         "shortcut_help_text": SiteSetting._meta.get_field("lender_logout_shortcut").help_text,
     })

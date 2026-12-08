@@ -20,11 +20,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from library import slack
-from library.models import Notice, NoticeClass, Rental, Review
+from library.models import Notice, NoticeClass, Rental, Review, SiteSetting
 
 logger = logging.getLogger(__name__)
 
-DUE_SOON_DAYS = 7          # 期限の何日前に「期限前」通知を送るか
 OVERDUE_INTERVAL_DAYS = 7  # 期限超過後、何日ごとに通知するか
 
 # 通知の種別は NoticeClass.code で探す（name は管理画面で自由に変えてよい）。
@@ -135,9 +134,10 @@ def _send(student, notice_class, rentals, text, result, dry_run, sent_at):
 
 
 def find_due_soon(today):
-    """期限の DUE_SOON_DAYS 日前〜期限当日の貸出で、まだ期限前通知を送れていないもの。"""
+    """システム設定の日数前〜期限当日の貸出で、まだ期限前通知を送れていないもの。"""
     notice_class = get_notice_class(DUE_SOON)
-    rentals = _lending_rentals().filter(due_date__gte=today, due_date__lte=today + timedelta(days=DUE_SOON_DAYS))
+    days = SiteSetting.load().due_soon_days
+    rentals = _lending_rentals().filter(due_date__gte=today, due_date__lte=today + timedelta(days=days))
     already = set(
         Notice.objects.filter(notice_class=notice_class, is_success=True, rental__in=rentals)
         .values_list("rental_id", flat=True)
