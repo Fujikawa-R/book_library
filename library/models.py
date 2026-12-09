@@ -50,7 +50,7 @@ class SiteSetting(models.Model):
     due_soon_days = models.PositiveSmallIntegerField(
         "返却期限前の通知を送る日（期限の何日前か）",
         default=7,
-        help_text="返却期限のこの日数前になった貸出に、「返却期限前」の通知を1回送ります。",
+        help_text="返却期限のこの日数前になった貸出に、「返却期限前」の通知を1回送ります。（1～30日）",
     )
 
     class Meta:
