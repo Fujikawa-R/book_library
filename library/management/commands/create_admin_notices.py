@@ -21,21 +21,22 @@ def add_months(d, months):
 
 
 class Command(BaseCommand):
-    help = "4か月貸出中・卒業間近・返却期限間近の管理者通知を作る（毎日1回の実行を想定。二重には作らない）"
+    help = "4か月貸出中・卒業間近・返却期限間近・返却期限切れの管理者通知を作る（毎日1回の実行を想定。二重には作らない）"
 
     def handle(self, *args, **options):
         today = timezone.localdate()
         four = NoticeClass.objects.filter(code=NoticeClass.Code.LONG_LOAN).first()
         grad = NoticeClass.objects.filter(code=NoticeClass.Code.GRADUATING_SOON).first()
         due = NoticeClass.objects.filter(code=NoticeClass.Code.DUE_SOON_ADMIN).first()
-        if not four or not grad or not due:
+        over = NoticeClass.objects.filter(code=NoticeClass.Code.OVERDUE_ADMIN).first()
+        if not four or not grad or not due or not over:
             self.stderr.write("通知種別がありません。先に python manage.py migrate を実行してください")
             return
 
         # 返却期限間近は、生徒への「返却期限前」の Slack 通知と同じ日数（システム設定）で判定する
         due_soon_until = today + timedelta(days=SiteSetting.load().due_soon_days)
 
-        made_four = made_grad = made_due = 0
+        made_four = made_grad = made_due = made_over = 0
         rentals = (
             Rental.objects.filter(returned_at__isnull=True, is_lost=False)
             .select_related("student", "student__department")
@@ -63,6 +64,14 @@ class Command(BaseCommand):
                 )
                 made_due += created
 
+            # 期限の翌日から。実行しなかった日があっても、まだ作っていなければ次の実行で作る
+            if r.due_date < today:
+                _, created = AdminNotice.objects.get_or_create(
+                    notice_class=over, rental=r, defaults={"student": r.student}
+                )
+                made_over += created
+
         self.stdout.write(
-            f"4か月貸出中: {made_four}件、卒業間近: {made_grad}件、返却期限間近: {made_due}件を作成しました"
+            f"4か月貸出中: {made_four}件、卒業間近: {made_grad}件、返却期限間近: {made_due}件、"
+            f"返却期限切れ: {made_over}件を作成しました"
         )

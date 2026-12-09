@@ -474,6 +474,66 @@ class DueSoonAdminNoticeTests(TestCase):
         self.assertContains(res, "返却期限間近")
 
 
+class OverdueAdminNoticeTests(TestCase):
+    """返却期限の翌日になっても返却されていない貸出に、管理者向けの「返却期限切れ」通知を作る。"""
+
+    def setUp(self):
+        dept = Department.objects.create(name="学科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
+                                    department=dept, enrollment_year=timezone.localdate().year)
+        self.book = Book.objects.create(title="本", isbn="9780000000001", total_copies=10)
+        self.today = timezone.localdate()
+
+    def rent(self, due_in_days, **kwargs):
+        from library.models import Rental
+        return Rental.objects.create(student=self.student, book=self.book,
+                                     checkout_at=at(self.today - timedelta(days=30)),
+                                     due_date=self.today + timedelta(days=due_in_days), **kwargs)
+
+    def run_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        call_command("create_admin_notices", stdout=StringIO())
+
+    def overdue_rental_ids(self):
+        from library.models import AdminNotice
+        return set(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.OVERDUE_ADMIN)
+                   .values_list("rental_id", flat=True))
+
+    def test_created_from_day_after_due(self):
+        due_today = self.rent(0)
+        one_day_over = self.rent(-1)
+        long_over = self.rent(-10)  # 実行しなかった日があっても、まだなければ作る
+        self.run_command()
+        ids = self.overdue_rental_ids()
+        self.assertNotIn(due_today.pk, ids)
+        self.assertIn(one_day_over.pk, ids)
+        self.assertIn(long_over.pk, ids)
+
+    def test_returned_or_lost_rentals_excluded(self):
+        returned = self.rent(-1, returned_at=timezone.now())
+        lost = self.rent(-1, is_lost=True)
+        self.run_command()
+        self.assertFalse(self.overdue_rental_ids() & {returned.pk, lost.pk})
+
+    def test_not_created_twice(self):
+        self.rent(-1)
+        self.run_command()
+        self.run_command()
+        self.assertEqual(len(self.overdue_rental_ids()), 1)
+
+    def test_shown_in_notice_list(self):
+        self.rent(-1)
+        self.run_command()
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertContains(res, "is-overdue")
+        self.assertContains(res, "返却期限切れ</span>")
+
+
 class NoticeListAccessTests(TestCase):
     """通知管理（管理者向け通知の一覧・既読）は管理者だけが使える。"""
 
