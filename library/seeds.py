@@ -64,6 +64,7 @@ NOTICE_CLASSES = [
     {"code": "long_loan", "name": "4か月貸出中", "text": "本が4か月間借りられています。"},
     {"code": "graduating_soon", "name": "卒業間近", "text": "卒業が近い生徒が本を借りています。"},
     {"code": "due_soon_admin", "name": "返却期限間近", "text": "生徒が借りている本の返却期限が近づいています。"},
+    {"code": "overdue_admin", "name": "返却期限切れ", "text": "生徒が借りている本の返却期限が過ぎました。"},
     # マイグレーション 0011_seed_force_return_notice_class で code なしで作られた行にもコードを付ける
     {"code": "force_return", "name": "強制返却", "text": "管理者が本を強制返却しました。"},
     # システム設定で貸借PCのログアウトのショートカットキーを変えたとき（student・rental のない通知）
