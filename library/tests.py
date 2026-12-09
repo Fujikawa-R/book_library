@@ -196,7 +196,7 @@ class NoticeClassCodeTests(TestCase):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
         self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request", "welcome",
-                                 "lend", "return", "long_loan", "graduating_soon", "force_return",
+                                 "lend", "return", "long_loan", "graduating_soon", "due_soon_admin", "force_return",
                                  "shortcut_change"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
         # 0002 / 0006 で名前だけで作られた管理者向けの種別にも、作り直さずにコードが付く
