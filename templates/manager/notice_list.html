@@ -71,6 +71,8 @@
          class="btn btn-sm {% if only_unread %}btn-primary{% else %}btn-secondary{% endif %}">未読のみ表示{% if only_unread %}：ON{% endif %}</a>
       <a href="?{{ q_rental }}"
          class="btn btn-sm {% if only_rental %}btn-primary{% else %}btn-secondary{% endif %}">貸出のみ表示{% if only_rental %}：ON{% endif %}</a>
+      <a href="?{{ q_return }}"
+         class="btn btn-sm {% if only_return %}btn-primary{% else %}btn-secondary{% endif %}">返却のみ表示{% if only_return %}：ON{% endif %}</a>
     </div>
   </div>
 

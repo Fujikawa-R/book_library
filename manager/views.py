@@ -976,6 +976,7 @@ def notice_list(request):
 
     # 絞り込み条件を取り出す
     only_rental = request.GET.get("filter") == "rental"
+    only_return = request.GET.get("filter") == "return"
     only_unread = request.GET.get("unread") == "1"
     date_from = request.GET.get("from", "").strip()
     date_to = request.GET.get("to", "").strip()
@@ -983,8 +984,11 @@ def notice_list(request):
     if only_rental:
         # 以前は名前に「貸出」を含む種別で絞っていた（貸出・4か月貸出中）。名前を変えても同じになるようコードで絞る
         qs = qs.filter(notice_class__code__in=[NoticeClass.Code.LEND, NoticeClass.Code.LONG_LOAN])
+    if only_return:
+            qs = qs.filter(notice_class__code__in=[NoticeClass.Code.RETURN, NoticeClass.Code.FORCE_RETURN])
     if only_unread:
         qs = qs.filter(is_seen=False)
+    
     # 日付は YYYY-MM-DD の形だけ受け付ける（不正な値は無視）
     if date_from:
         try:
@@ -1009,6 +1013,8 @@ def notice_list(request):
     params = {}
     if only_rental:
         params["filter"] = "rental"
+    elif only_return:
+        params["filter"] = "return"
     if only_unread:
         params["unread"] = "1"
     if date_from:
@@ -1034,6 +1040,7 @@ def notice_list(request):
         "page_obj": page_obj,
         "overdue_rentals": overdue_rentals,
         "only_rental": only_rental,
+        "only_return": only_return,
         "only_unread": only_unread,
         "date_from": date_from,
         "date_to": date_to,
@@ -1043,6 +1050,7 @@ def notice_list(request):
         "q_next": query(page=page_obj.next_page_number()) if page_obj.has_next() else "",
         "q_unread": query(unread=None if only_unread else "1"),
         "q_rental": query(filter=None if only_rental else "rental"),
+        "q_return": query(filter=None if only_return else "return"),
         "q_order": query(order="new" if order == "old" else "old"),
     })
 
