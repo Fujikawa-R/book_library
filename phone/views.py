@@ -6,8 +6,7 @@ from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Avg, Q
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model, update_session_auth_hash
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
@@ -24,7 +23,7 @@ from library.models import Book, BookTag, Rental, Report, ReportClass, Review, S
 from library.tags import active_book_tags, sync_book_tags_from_reviews
 from accounts.models import Student, Department, TransactionQR
 from library import notices, slack
-from accounts.validators import normalize_school_email, normalize_student_email, email_enrollment_year_suffix
+from accounts.validators import normalize_school_email
 from lender.views import normalize_isbn
 
 import qrcode
@@ -131,92 +130,30 @@ def check_student_name(name):
 
 @login_required
 def setting(request):
-    # 生徒は Student を持つ。管理者は持たないので、メールとパスワードだけ変更できる
+    # 生徒は Student を持つ。メールアドレスは生徒・管理者とも変更できない
     student = Student.objects.select_related("user", "department").filter(user=request.user).first()
     is_admin = request.user.role == User.Role.ADMIN or request.user.is_superuser
     if student is None and not is_admin:
         raise Http404("この画面は生徒・管理者のみ利用できます。")
 
     error = None
-    success = {
-        "1": "設定を保存しました。",
-        "password": "パスワードを変更しました。",
-    }.get(request.GET.get("saved"))
+    success = "設定を保存しました。" if request.GET.get("saved") == "1" else None
 
     if request.method == "POST":
-        email = request.POST.get("email", "").strip().lower()
         student_name = request.POST.get("student_name", "").strip()
-        # 学科は生徒が変更できない（変更は管理者が manager のユーザー詳細で行う）
-
-        current_password = request.POST.get("current_password", "")
-        new_password = request.POST.get("new_password", "")
-        confirm_password = request.POST.get("confirm_password", "")
-
-        # メールアドレスを変更したときだけ形式をチェックする
-        # （チェック導入前に登録したアカウントでも、名前やパスワードは変更できるように）
-        email_changed = email != request.user.email.lower()
-        email_error = None
-        if email_changed and student is None:
-            # 管理者：学校ドメインかどうかだけチェック
-            try:
-                email = normalize_school_email(email)
-            except ValidationError as e:
-                email_error = e.messages[0]
-        elif email_changed:
-            try:
-                email = normalize_student_email(email)
-            except ValidationError as e:
-                email_error = e.messages[0]
-            else:
-                if email_enrollment_year_suffix(email) != str(student.enrollment_year)[-2:]:
-                    email_error = "メールアドレスの入学年が登録済みの入学年と一致しません。"
+        # 学科・メールアドレス・パスワードは変更できない（送られてきても無視する）
+        # パスワードを変えたいときはログイン画面の「パスワード再設定」から行う
 
         # 名前は生徒・管理者の両方で変更できる
-        name_error = check_student_name(student_name)
-
-        if name_error:
-            error = name_error
-
-        elif email_error:
-            error = email_error
-
-        elif User.objects.filter(email__iexact=email).exclude(
-            pk=request.user.pk
-        ).exists():
-            error = "このメールアドレスは既に使用されています。"
-
-        elif current_password or new_password or confirm_password:
-            if not all([current_password, new_password, confirm_password]):
-                error = "パスワード変更欄をすべて入力してください。"
-
-            elif not request.user.check_password(current_password):
-                error = "現在のパスワードが正しくありません。"
-
-            elif new_password != confirm_password:
-                error = "新しいパスワードが一致しません。"
-
-            else:
-                try:
-                    validate_password(new_password, request.user)
-                except ValidationError as e:
-                    error = " ".join(e.messages)
+        error = check_student_name(student_name)
 
         if error is None:
             try:
                 with transaction.atomic():
-                    request.user.email = email
                     request.user.name = student_name
+                    request.user.save(update_fields=["name"])
 
-                    if new_password:
-                        request.user.set_password(new_password)
-
-                    request.user.save()
-
-                if new_password:
-                    update_session_auth_hash(request, request.user)
-
-                saved = "password" if new_password else "1"
-                return redirect(f"{reverse('phone:setting')}?saved={saved}")
+                return redirect(f"{reverse('phone:setting')}?saved=1")
 
             except Exception:
                 error = "保存に失敗しました。もう一度お試しください。"
@@ -778,10 +715,11 @@ def build_password_reset_url(request, user):
     return request.build_absolute_uri(path)
 
 
-def build_password_reset_message(student, url):
-    """Slackに送る本文。"""
+def build_password_reset_message(user, url):
+    """Slackに送る本文。生徒・管理者共通。"""
+    greeting = f"{user.name} さん\n" if user.name else ""
     return (
-        f"{student.user.name} さん\n"
+        f"{greeting}"
         "yom yom（図書管理システム）でパスワード再設定のリクエストを受け付けました。\n"
         "以下のURLを開いて、新しいパスワードを設定してください。\n\n"
         f"{url}\n\n"
@@ -807,7 +745,7 @@ def send_password_reset_to_slack(slack_id, text):
 
 
 class PhonePasswordResetView(PasswordResetView):
-    """パスワード再設定URLを、登録されている Slack ID 宛てに送る。
+    """パスワード再設定URLを、登録されている Slack ID 宛てに送る（生徒・管理者どちらも）。
     登録されていないメールアドレスや、Slack ID が未登録でも同じ「送信しました」画面を出す
     （登録の有無を外に漏らさないため）。送りすぎのときも、同じ画面を出して送信だけしない。"""
     template_name = "registration/phone_password_reset_form.html"
@@ -831,15 +769,14 @@ class PhonePasswordResetView(PasswordResetView):
 
         # get_users: そのメールアドレスの有効なユーザー（パスワード設定済み）だけを返す
         for user in form.get_users(email):
-            student = Student.objects.filter(user=user).first()
-            if student is None or not student.user.slack_id:
-                # 管理者や Slack ID 未登録の人には送れない
+            # 生徒・管理者は User の Slack ID 宛てに送る。貸借PCや Slack ID 未登録の人には送れない
+            if user.role == User.Role.LENDER or not user.slack_id:
                 if settings.DEBUG:
-                    reason = "生徒ではない（管理者）" if student is None else "Slack ID が未登録"
+                    reason = "貸借PCアカウント" if user.role == User.Role.LENDER else "Slack ID が未登録"
                     print(f"[パスワード再設定] 送信しませんでした: {reason}")
                 continue
             url = build_password_reset_url(self.request, user)
-            send_password_reset_to_slack(student.user.slack_id, build_password_reset_message(student, url))
+            send_password_reset_to_slack(user.slack_id, build_password_reset_message(user, url))
 
         return redirect(self.success_url)
 

@@ -391,6 +391,89 @@ class AdminNoticeCodeLookupTests(TestCase):
         self.assertTrue(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.LONG_LOAN).exists())
 
 
+class DueSoonAdminNoticeTests(TestCase):
+    """返却期限がシステム設定の日数以内に迫った貸出に、管理者向けの「返却期限間近」通知を作る。"""
+
+    def setUp(self):
+        from library.models import Book, SiteSetting
+        setting = SiteSetting.load()
+        setting.due_soon_days = 7
+        setting.save()
+        dept = Department.objects.create(name="学科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
+                                    department=dept, enrollment_year=timezone.localdate().year)
+        self.book = Book.objects.create(title="本", isbn="9780000000001", total_copies=10)
+        self.today = timezone.localdate()
+
+    def rent(self, due_in_days, **kwargs):
+        from datetime import timedelta
+
+        from library.models import Rental
+        return Rental.objects.create(student=self.student, book=self.book, checkout_at=at(self.today - timedelta(days=1)),
+                                     due_date=self.today + timedelta(days=due_in_days), **kwargs)
+
+    def run_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        call_command("create_admin_notices", stdout=StringIO())
+
+    def due_soon_rental_ids(self):
+        from library.models import AdminNotice
+        return set(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.DUE_SOON_ADMIN)
+                   .values_list("rental_id", flat=True))
+
+    def test_only_rentals_within_days(self):
+        today_due = self.rent(0)
+        within = self.rent(7)
+        too_far = self.rent(8)
+        overdue = self.rent(-1)
+        self.run_command()
+        ids = self.due_soon_rental_ids()
+        self.assertIn(today_due.pk, ids)
+        self.assertIn(within.pk, ids)
+        self.assertNotIn(too_far.pk, ids)
+        self.assertNotIn(overdue.pk, ids)
+
+    def test_uses_site_setting_days(self):
+        # システム設定の「返却期限前の通知を送る日」を変えると、管理者向けの通知もその日数で判定する
+        from library.models import SiteSetting
+        setting = SiteSetting.load()
+        setting.due_soon_days = 3
+        setting.save()
+        within = self.rent(3)
+        outside = self.rent(4)
+        self.run_command()
+        ids = self.due_soon_rental_ids()
+        self.assertIn(within.pk, ids)
+        self.assertNotIn(outside.pk, ids)
+
+    def test_returned_or_lost_rentals_excluded(self):
+        returned = self.rent(3, returned_at=timezone.now())
+        lost = self.rent(3, is_lost=True)
+        self.run_command()
+        self.assertFalse(self.due_soon_rental_ids() & {returned.pk, lost.pk})
+
+    def test_not_created_twice(self):
+        from library.models import AdminNotice
+        self.rent(3)
+        self.run_command()
+        self.run_command()
+        self.assertEqual(
+            AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.DUE_SOON_ADMIN).count(), 1
+        )
+
+    def test_shown_in_notice_list(self):
+        self.rent(3)
+        self.run_command()
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertContains(res, "is-due-soon")
+        self.assertContains(res, "返却期限間近")
+
+
 class NoticeListAccessTests(TestCase):
     """通知管理（管理者向け通知の一覧・既読）は管理者だけが使える。"""
 
@@ -974,3 +1057,69 @@ class BookShelfTests(TestCase):
         self.book.refresh_from_db()
         self.assertEqual(self.book.shelf, "A-3")
         self.assertContains(self.client.get(self.url), 'value="A-3"')
+
+
+class AdminDetailDeactivateTests(TestCase):
+    """管理者一覧から詳細へ行けて、詳細で無効化・無効化取消ができる。"""
+
+    def setUp(self):
+        self.me = User.objects.create_user("me@example.com", "pass", role=User.Role.ADMIN, name="自分")
+        self.other = User.objects.create_user("other@example.com", "pass", role=User.Role.ADMIN, name="他の管理者")
+        self.client.force_login(self.me)
+
+    def _deactivate(self, user):
+        return self.client.post(reverse("manager:admin_deactivate", args=[user.pk]))
+
+    def test_list_links_to_detail(self):
+        res = self.client.get(reverse("manager:admin_list"))
+        self.assertContains(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.assertContains(res, reverse("manager:admin_detail", args=[self.me.pk]))
+
+    def test_detail_shows_account(self):
+        res = self.client.get(reverse("manager:admin_detail", args=[self.other.pk]))
+        self.assertContains(res, "他の管理者")
+        self.assertContains(res, "other@example.com")
+        self.assertContains(res, reverse("manager:admin_deactivate", args=[self.other.pk]))
+
+    def test_detail_is_only_for_admin_accounts(self):
+        student = User.objects.create_user("s1@morijyobi.ac.jp", "pass", role=User.Role.STUDENT)
+        lender = User.objects.create_user("pc@example.com", "pass", role=User.Role.LENDER)
+        for user in (student, lender):
+            self.assertEqual(self.client.get(reverse("manager:admin_detail", args=[user.pk])).status_code, 404)
+            self.assertEqual(self._deactivate(user).status_code, 404)
+
+    def test_deactivate_other_admin(self):
+        res = self._deactivate(self.other)
+        self.assertRedirects(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.other.refresh_from_db()
+        self.assertFalse(self.other.is_active)
+        # 無効な管理者の一覧に出る
+        res = self.client.get(reverse("manager:admin_list") + "?mode=inactive")
+        self.assertContains(res, "other@example.com")
+
+    def test_deactivated_admin_is_logged_out(self):
+        other_client = self.client_class()
+        other_client.force_login(self.other)
+        self._deactivate(self.other)
+        res = other_client.get(reverse("manager:admin_list"))
+        self.assertNotEqual(res.status_code, 200)
+
+    def test_cannot_deactivate_self(self):
+        res = self.client.get(reverse("manager:admin_detail", args=[self.me.pk]))
+        self.assertNotContains(res, reverse("manager:admin_deactivate", args=[self.me.pk]))
+        self._deactivate(self.me)
+        self.me.refresh_from_db()
+        self.assertTrue(self.me.is_active)
+
+    def test_reactivate(self):
+        self._deactivate(self.other)
+        res = self.client.post(reverse("manager:admin_reactivate", args=[self.other.pk]))
+        self.assertRedirects(res, reverse("manager:admin_detail", args=[self.other.pk]))
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.is_active)
+
+    def test_get_is_not_allowed(self):
+        res = self.client.get(reverse("manager:admin_deactivate", args=[self.other.pk]))
+        self.assertEqual(res.status_code, 405)
+        self.other.refresh_from_db()
+        self.assertTrue(self.other.is_active)

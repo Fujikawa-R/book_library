@@ -27,6 +27,7 @@
   .student-link, .seen-form { position: relative; z-index: 2; }
   .notice-row:has(.stretched-link) { cursor: pointer; }
   .notice-row.is-force-return { border-left: 4px solid var(--bs-danger); }
+  .notice-row.is-due-soon { border-left: 4px solid var(--bs-warning); }
   .overdue-row { border-left: 4px solid var(--bs-danger); }
   .overdue-list { max-height: 12rem; overflow-y: auto; }
   .notice-side { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
@@ -129,13 +130,15 @@
       </div>
       {% endif %}
       {% for n in page_obj %}
-      <div class="notice-row position-relative d-flex align-items-center gap-3 px-3 py-3 rounded{% if n.notice_class.code == "force_return" %} is-force-return{% endif %}">
+      <div class="notice-row position-relative d-flex align-items-center gap-3 px-3 py-3 rounded{% if n.notice_class.code == "force_return" %} is-force-return{% elif n.notice_class.code == "due_soon_admin" %} is-due-soon{% endif %}">
         {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
         {% else %}<span class="read-dot" aria-label="既読"></span>{% endif %}
         <div class="notice-main">
           {# 強制返却は、普通の「返却」と見分けられるよう赤い印にする #}
           {% if n.notice_class.code == "force_return" %}
           <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>強制返却</span>
+          {% elif n.notice_class.code == "due_soon_admin" %}
+          <span class="badge text-bg-warning"><i class="bi bi-clock-fill me-1"></i>{{ n.notice_class.name }}</span>
           {% else %}
           <span class="fw-bold">{{ n.notice_class.name }}</span>
           {% endif %}

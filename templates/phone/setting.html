@@ -53,75 +53,15 @@
 
             <!-- メールアドレス -->
             <div class="form-group">
-                <label for="email">メールアドレス</label>
-                <p class="setting-value">{{ request.user.email }}</p>
-                <input type="email" id="email" name="email" value="{{ request.user.email }}"
-                    autocomplete="email" readonly required>
+                <label>メールアドレス</label>
+                <p class="setting-value is-fixed">{{ request.user.email }}</p>
             </div>
 
-            <!-- 閲覧モードのパスワード -->
-            <div class="form-group" id="password-display">
+            <!-- パスワード（この画面では変更できない） -->
+            <div class="form-group">
                 <label>パスワード</label>
                 <div class="password-mask">••••••••</div>
-            </div>
-
-            <!-- 編集モードのパスワード -->
-            <div class="password-section" id="password-edit" hidden>
-                <h3>パスワード変更</h3>
-
-                <!-- 現在のパスワード -->
-                <div class="form-group">
-                    <label for="current_password">現在のパスワード</label>
-
-                    <div class="password-input-wrapper">
-                        <input type="password" id="current_password" name="current_password"
-                            autocomplete="current-password" placeholder="現在のパスワード" disabled>
-
-                        <button type="button" class="password-toggle" aria-label="パスワードを表示" aria-pressed="false">
-                            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                                <circle cx="12" cy="12" r="3" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- 新しいパスワード -->
-                <div class="form-group">
-                    <label for="new_password">新しいパスワード</label>
-
-                    <div class="password-input-wrapper">
-                        <input type="password" id="new_password" name="new_password"
-                            autocomplete="new-password" placeholder="新しいパスワード" disabled>
-
-                        <button type="button" class="password-toggle" aria-label="パスワードを表示" aria-pressed="false">
-                            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                                <circle cx="12" cy="12" r="3" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- 新しいパスワード確認 -->
-                <div class="form-group">
-                    <label for="confirm_password">新しいパスワード（確認用）</label>
-
-                    <div class="password-input-wrapper">
-                        <input type="password" id="confirm_password" name="confirm_password"
-                            autocomplete="new-password" placeholder="もう一度入力してください" disabled>
-
-                        <button type="button" class="password-toggle" aria-label="パスワードを表示" aria-pressed="false">
-                            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                                <circle cx="12" cy="12" r="3" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
+                <p class="setting-note">パスワードを変更したいときは、ログイン画面の「パスワードを忘れた方」から再設定してください。</p>
             </div>
 
             {% if student %}
@@ -170,17 +110,10 @@
         // 要素取得
         const form = document.getElementById("setting-form");
         const studentName = document.getElementById("student_name");
-        const email = document.getElementById("email");
-
-        const passwordDisplay = document.getElementById("password-display");
-        const passwordEdit = document.getElementById("password-edit");
 
         const editButton = document.getElementById("edit-button");
         const cancelButton = document.getElementById("cancel-button");
         const saveButton = document.getElementById("save-button");
-
-        const passwordInputs = passwordEdit.querySelectorAll("input");
-        const passwordToggles = passwordEdit.querySelectorAll(".password-toggle");
 
         const toast = document.getElementById("toast");
         let toastTimer = null;
@@ -209,43 +142,19 @@
 
         // サーバー（DB）から表示された値を「保存済み」として扱う
         // 名前は生徒のときだけ存在する（管理者は null）
-        const editableFields = [studentName, email].filter(Boolean);
+        const editableFields = [studentName].filter(Boolean);
         const savedData = new Map(editableFields.map(field => [field, field.value]));
-
-        // パスワード欄を初期状態に戻す
-        function resetPasswordFields() {
-            passwordInputs.forEach(input => {
-                input.value = "";
-                input.type = "password";
-            });
-
-            passwordToggles.forEach(button => {
-                button.classList.remove("is-visible");
-                button.setAttribute("aria-pressed", "false");
-                button.setAttribute("aria-label", "パスワードを表示");
-            });
-        }
 
         // 保存済みデータに戻す
         function restoreSavedData() {
             editableFields.forEach(field => {
                 field.value = savedData.get(field);
             });
-
-            resetPasswordFields();
         }
 
         // 閲覧・編集モード切り替え
         function setEditMode(editing) {
             studentName && (studentName.readOnly = !editing);
-            email.readOnly = !editing;
-
-            passwordDisplay.hidden = editing;
-            passwordEdit.hidden = !editing;
-
-            passwordInputs.forEach(input => {
-                input.disabled = !editing;
-            });
 
             editButton.hidden = editing;
             cancelButton.hidden = !editing;
@@ -265,25 +174,6 @@
             setEditMode(false);
         });
 
-        // 目のアイコンによるパスワード表示・非表示
-        passwordToggles.forEach(button => {
-            button.addEventListener("click", function () {
-                const input = this.parentElement.querySelector("input");
-                const isHidden = input.type === "password";
-
-                // パスワードの表示状態を変更
-                input.type = isHidden ? "text" : "password";
-
-                // 目のアイコンの状態を変更
-                this.classList.toggle("is-visible", isHidden);
-                this.setAttribute("aria-pressed", String(isHidden));
-                this.setAttribute(
-                    "aria-label",
-                    isHidden ? "パスワードを非表示" : "パスワードを表示"
-                );
-            });
-        });
-
         // 保存ボタン
         form.addEventListener("submit", function (event) {
             event.preventDefault();
@@ -292,26 +182,6 @@
                 return;
             }
 
-            const current = document.getElementById("current_password").value;
-            const next = document.getElementById("new_password").value;
-            const confirm = document.getElementById("confirm_password").value;
-
-            // パスワードが入力されている場合
-            if (current || next || confirm) {
-
-                if (!current || !next || !confirm) {
-                    showToast("パスワード変更欄をすべて入力してください。", "error");
-                    return;
-                }
-
-                if (next !== confirm) {
-                    showToast("新しいパスワードが一致しません。", "error");
-                    return;
-                }
-            }
-
-            // 送信直前に disabled を外さないとパスワードが POST されない
-            passwordInputs.forEach(input => { input.disabled = false; });
             form.submit();
         });
 

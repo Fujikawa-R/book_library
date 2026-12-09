@@ -8,8 +8,16 @@
         background-color: #ffffff;
     }
 
+    .account-list .list-group-item {
+        position: relative;  /* 行全体をクリックで詳細へ（stretched-link の基準） */
+    }
+
     .account-list .list-group-item:hover {
         background-color: var(--bs-tertiary-bg);
+    }
+
+    .account-list .list-group-item:hover .account-name a {
+        text-decoration: underline !important;
     }
 
     .account-icon {
@@ -103,7 +111,8 @@
 
                     <div class="min-w-0 flex-grow-1">
                         <div class="account-name fs-5 text-break">
-                            {{ account.name|default:account.email }}
+                            <a href="{% url 'manager:admin_detail' user_id=account.pk %}"
+                               class="stretched-link link-body-emphasis text-decoration-none">{{ account.name|default:account.email }}</a>
                             {% if account.pk == request.user.pk %}
                                 <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis ms-1">自分</span>
                             {% endif %}

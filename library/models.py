@@ -50,7 +50,10 @@ class SiteSetting(models.Model):
     due_soon_days = models.PositiveSmallIntegerField(
         "返却期限前の通知を送る日（期限の何日前か）",
         default=7,
-        help_text="返却期限のこの日数前になった貸出に、「返却期限前」の通知を1回送ります。（1～30日）",
+        help_text=(
+            "返却期限のこの日数前になった貸出に、「返却期限前」の通知を1回送ります。（1～30日）"
+            "管理者向けの「返却期限間近」の通知にも使います。"
+        ),
     )
 
     class Meta:
@@ -341,6 +344,7 @@ class NoticeClass(models.Model):
         RETURN = "return", "返却"
         LONG_LOAN = "long_loan", "4か月貸出中"
         GRADUATING_SOON = "graduating_soon", "卒業間近"
+        DUE_SOON_ADMIN = "due_soon_admin", "返却期限間近"  # 生徒の返却期限がシステム設定の日数以内に迫ったとき
         FORCE_RETURN = "force_return", "強制返却"  # 管理者が manager で強制返却したとき
         SHORTCUT_CHANGE = "shortcut_change", "ログアウトキー変更"  # システム設定で貸借PCのログアウトキーを変えたとき
 
@@ -362,7 +366,8 @@ class NoticeClass(models.Model):
 
     # 管理者向けのアプリ内通知（AdminNotice）の種別。通知内容・送信設定の画面には出さない
     ADMIN_CODES = frozenset({
-        Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.FORCE_RETURN, Code.SHORTCUT_CHANGE,
+        Code.LEND, Code.RETURN, Code.LONG_LOAN, Code.GRADUATING_SOON, Code.DUE_SOON_ADMIN, Code.FORCE_RETURN,
+        Code.SHORTCUT_CHANGE,
     })
 
     objects = NoticeClassQuerySet.as_manager()
@@ -473,7 +478,7 @@ class Notice(models.Model):
 
 
 class AdminNotice(models.Model):
-    """管理者向けのアプリ内通知（Slackは使わない）。貸出・返却・4か月貸出中・卒業間近などで作られる。
+    """管理者向けのアプリ内通知（Slackは使わない）。貸出・返却・4か月貸出中・卒業間近・返却期限間近などで作られる。
 
     貸出に関係しない通知（貸借PCのログアウトキー変更など）は student・rental が空で、
     内容（detail）と操作した管理者（admin_user）を持つ。

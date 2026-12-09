@@ -196,7 +196,7 @@ class NoticeClassCodeTests(TestCase):
         from library.models import NoticeClass
         codes = set(NoticeClass.objects.exclude(code=None).values_list("code", flat=True))
         self.assertEqual(codes, {"due_soon", "overdue", "graduation", "manual", "review_request", "welcome",
-                                 "lend", "return", "long_loan", "graduating_soon", "force_return",
+                                 "lend", "return", "long_loan", "graduating_soon", "due_soon_admin", "force_return",
                                  "shortcut_change"})
         self.assertTrue(notices.get_notice_class(notices.GRADUATION).dates.exists())
         # 0002 / 0006 で名前だけで作られた管理者向けの種別にも、作り直さずにコードが付く
@@ -1006,6 +1006,54 @@ class PhoneSettingDepartmentTests(TestCase):
         self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
         self.student.refresh_from_db()
         self.assertEqual(User.objects.get(pk=self.student.user_id).name, "名前だけ変更")
+
+
+class PhoneSettingEmailTests(TestCase):
+    """スマホの設定画面では、生徒も管理者もメールアドレスを変更できない。"""
+
+    def setUp(self):
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        self.user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="pw-for-test",
+                                             role=User.Role.STUDENT)
+        make_student(user=self.user, student_no="4250001", name="生徒",
+                     department=dept, enrollment_year=2025)
+        self.admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="pw-for-test",
+                                              role=User.Role.ADMIN, name="管理者")
+
+    def test_email_is_shown_without_input(self):
+        self.client.force_login(self.user)
+        res = self.client.get(reverse("phone:setting"))
+        self.assertContains(res, "s1@morijyobi.ac.jp")
+        self.assertNotContains(res, 'name="email"')
+
+    def test_posted_email_is_ignored_for_student(self):
+        self.client.force_login(self.user)
+        res = self.client.post(reverse("phone:setting"), {
+            "email": "4250002@morijyobi.ac.jp", "student_name": "新しい名前",
+        })
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.email, self.user.name), ("s1@morijyobi.ac.jp", "新しい名前"))
+
+    def test_posted_email_is_ignored_for_admin(self):
+        self.client.force_login(self.admin)
+        res = self.client.post(reverse("phone:setting"), {
+            "email": "other@morijyobi.ac.jp", "student_name": "管理者",
+        })
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.email, "admin@morijyobi.ac.jp")
+
+    def test_password_cannot_be_changed(self):
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(reverse("phone:setting")), 'name="new_password"')
+        res = self.client.post(reverse("phone:setting"), {
+            "student_name": "生徒", "current_password": "pw-for-test",
+            "new_password": "New-pass-1234", "confirm_password": "New-pass-1234",
+        })
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("pw-for-test"))
 
 
 # ---------------------------------------------------------------------------

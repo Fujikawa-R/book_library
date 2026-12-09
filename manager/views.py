@@ -1460,6 +1460,57 @@ def admin_list(request):
     })
 
 
+def _get_admin_account(user_id):
+    """管理者アカウント（生徒・貸借PCは除く）。無効化されたものも含む。"""
+    return get_object_or_404(User, pk=user_id, role=User.Role.ADMIN)
+
+
+@admin_required
+def admin_detail(request, user_id):
+    """管理者アカウントの詳細。ここから無効化・無効化の取り消しができる。"""
+    account = _get_admin_account(user_id)
+    return render(request, "manager/admin_detail.html", {
+        "account": account,
+        "is_self": account.pk == request.user.pk,
+    })
+
+
+@admin_required
+@require_POST
+def admin_deactivate(request, user_id):
+    """管理者の無効化。User.is_active を False にする（論理削除）。
+    無効化されたアカウントは、次の操作からログインしていない扱いになる。"""
+    account = _get_admin_account(user_id)
+    label = account.name or account.email
+
+    if account.pk == request.user.pk:
+        # 自分を無効化すると、その場で操作できなくなるため（これで有効な管理者が0人になることもない）
+        messages.error(request, "自分のアカウントは無効化できません。")
+    elif not account.is_active:
+        messages.info(request, f"{label} さんはすでに無効化されています。")
+    else:
+        account.is_active = False
+        account.save(update_fields=["is_active"])
+        messages.success(request, f"{label} さんを無効化しました。")
+    return redirect("manager:admin_detail", user_id=account.pk)
+
+
+@admin_required
+@require_POST
+def admin_reactivate(request, user_id):
+    """管理者の無効化の取り消し。User.is_active を True に戻す。"""
+    account = _get_admin_account(user_id)
+    label = account.name or account.email
+
+    if account.is_active:
+        messages.info(request, f"{label} さんは無効化されていません。")
+    else:
+        account.is_active = True
+        account.save(update_fields=["is_active"])
+        messages.success(request, f"{label} さんの無効化を取り消しました。")
+    return redirect("manager:admin_detail", user_id=account.pk)
+
+
 def _lender_sessions(user):
     """その貸借PCアカウントでログイン中のセッション（期限切れを除く）。"""
     from django.contrib.sessions.models import Session
