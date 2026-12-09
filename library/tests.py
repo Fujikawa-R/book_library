@@ -1044,15 +1044,16 @@ class PhoneSettingEmailTests(TestCase):
         self.admin.refresh_from_db()
         self.assertEqual(self.admin.email, "admin@morijyobi.ac.jp")
 
-    def test_password_can_still_be_changed(self):
+    def test_password_cannot_be_changed(self):
         self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(reverse("phone:setting")), 'name="new_password"')
         res = self.client.post(reverse("phone:setting"), {
             "student_name": "生徒", "current_password": "pw-for-test",
             "new_password": "New-pass-1234", "confirm_password": "New-pass-1234",
         })
-        self.assertRedirects(res, reverse("phone:setting") + "?saved=password")
+        self.assertRedirects(res, reverse("phone:setting") + "?saved=1")
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("New-pass-1234"))
+        self.assertTrue(self.user.check_password("pw-for-test"))
 
 
 # ---------------------------------------------------------------------------
