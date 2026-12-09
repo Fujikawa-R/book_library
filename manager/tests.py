@@ -391,6 +391,89 @@ class AdminNoticeCodeLookupTests(TestCase):
         self.assertTrue(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.LONG_LOAN).exists())
 
 
+class DueSoonAdminNoticeTests(TestCase):
+    """返却期限がシステム設定の日数以内に迫った貸出に、管理者向けの「返却期限間近」通知を作る。"""
+
+    def setUp(self):
+        from library.models import Book, SiteSetting
+        setting = SiteSetting.load()
+        setting.due_soon_days = 7
+        setting.save()
+        dept = Department.objects.create(name="学科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x")
+        self.student = make_student(user=user, student_no="4250001", name="生徒",
+                                    department=dept, enrollment_year=timezone.localdate().year)
+        self.book = Book.objects.create(title="本", isbn="9780000000001", total_copies=10)
+        self.today = timezone.localdate()
+
+    def rent(self, due_in_days, **kwargs):
+        from datetime import timedelta
+
+        from library.models import Rental
+        return Rental.objects.create(student=self.student, book=self.book, checkout_at=at(self.today - timedelta(days=1)),
+                                     due_date=self.today + timedelta(days=due_in_days), **kwargs)
+
+    def run_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        call_command("create_admin_notices", stdout=StringIO())
+
+    def due_soon_rental_ids(self):
+        from library.models import AdminNotice
+        return set(AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.DUE_SOON_ADMIN)
+                   .values_list("rental_id", flat=True))
+
+    def test_only_rentals_within_days(self):
+        today_due = self.rent(0)
+        within = self.rent(7)
+        too_far = self.rent(8)
+        overdue = self.rent(-1)
+        self.run_command()
+        ids = self.due_soon_rental_ids()
+        self.assertIn(today_due.pk, ids)
+        self.assertIn(within.pk, ids)
+        self.assertNotIn(too_far.pk, ids)
+        self.assertNotIn(overdue.pk, ids)
+
+    def test_uses_site_setting_days(self):
+        # システム設定の「返却期限前の通知を送る日」を変えると、管理者向けの通知もその日数で判定する
+        from library.models import SiteSetting
+        setting = SiteSetting.load()
+        setting.due_soon_days = 3
+        setting.save()
+        within = self.rent(3)
+        outside = self.rent(4)
+        self.run_command()
+        ids = self.due_soon_rental_ids()
+        self.assertIn(within.pk, ids)
+        self.assertNotIn(outside.pk, ids)
+
+    def test_returned_or_lost_rentals_excluded(self):
+        returned = self.rent(3, returned_at=timezone.now())
+        lost = self.rent(3, is_lost=True)
+        self.run_command()
+        self.assertFalse(self.due_soon_rental_ids() & {returned.pk, lost.pk})
+
+    def test_not_created_twice(self):
+        from library.models import AdminNotice
+        self.rent(3)
+        self.run_command()
+        self.run_command()
+        self.assertEqual(
+            AdminNotice.objects.filter(notice_class__code=NoticeClass.Code.DUE_SOON_ADMIN).count(), 1
+        )
+
+    def test_shown_in_notice_list(self):
+        self.rent(3)
+        self.run_command()
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        res = self.client.get(reverse("manager:notice_list"))
+        self.assertContains(res, "is-due-soon")
+        self.assertContains(res, "返却期限間近")
+
+
 class NoticeListAccessTests(TestCase):
     """通知管理（管理者向け通知の一覧・既読）は管理者だけが使える。"""
 

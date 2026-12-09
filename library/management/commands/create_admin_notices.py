@@ -1,7 +1,9 @@
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from library.models import AdminNotice, NoticeClass, Rental
+from library.models import AdminNotice, NoticeClass, Rental, SiteSetting
 
 GRADUATION_NOTICE_START = (2, 1)  # 卒業の年の何月何日から通知するか（月, 日）
 
@@ -19,17 +21,21 @@ def add_months(d, months):
 
 
 class Command(BaseCommand):
-    help = "4か月貸出中・卒業間近の管理者通知を作る（毎日1回の実行を想定。二重には作らない）"
+    help = "4か月貸出中・卒業間近・返却期限間近の管理者通知を作る（毎日1回の実行を想定。二重には作らない）"
 
     def handle(self, *args, **options):
         today = timezone.localdate()
         four = NoticeClass.objects.filter(code=NoticeClass.Code.LONG_LOAN).first()
         grad = NoticeClass.objects.filter(code=NoticeClass.Code.GRADUATING_SOON).first()
-        if not four or not grad:
+        due = NoticeClass.objects.filter(code=NoticeClass.Code.DUE_SOON_ADMIN).first()
+        if not four or not grad or not due:
             self.stderr.write("通知種別がありません。先に python manage.py migrate を実行してください")
             return
 
-        made_four = made_grad = 0
+        # 返却期限間近は、生徒への「返却期限前」の Slack 通知と同じ日数（システム設定）で判定する
+        due_soon_until = today + timedelta(days=SiteSetting.load().due_soon_days)
+
+        made_four = made_grad = made_due = 0
         rentals = (
             Rental.objects.filter(returned_at__isnull=True, is_lost=False)
             .select_related("student", "student__department")
@@ -51,4 +57,12 @@ class Command(BaseCommand):
                 )
                 made_grad += created
 
-        self.stdout.write(f"4か月貸出中: {made_four}件、卒業間近: {made_grad}件を作成しました")
+            if today <= r.due_date <= due_soon_until:
+                _, created = AdminNotice.objects.get_or_create(
+                    notice_class=due, rental=r, defaults={"student": r.student}
+                )
+                made_due += created
+
+        self.stdout.write(
+            f"4か月貸出中: {made_four}件、卒業間近: {made_grad}件、返却期限間近: {made_due}件を作成しました"
+        )
