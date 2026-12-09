@@ -6,8 +6,7 @@ from django.shortcuts import redirect, render, get_object_or_404
 from django.db.models import Avg, Q
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth import get_user_model, update_session_auth_hash
-from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
@@ -138,56 +137,23 @@ def setting(request):
         raise Http404("この画面は生徒・管理者のみ利用できます。")
 
     error = None
-    success = {
-        "1": "設定を保存しました。",
-        "password": "パスワードを変更しました。",
-    }.get(request.GET.get("saved"))
+    success = "設定を保存しました。" if request.GET.get("saved") == "1" else None
 
     if request.method == "POST":
         student_name = request.POST.get("student_name", "").strip()
-        # 学科・メールアドレスは変更できない（送られてきても無視する）
-
-        current_password = request.POST.get("current_password", "")
-        new_password = request.POST.get("new_password", "")
-        confirm_password = request.POST.get("confirm_password", "")
+        # 学科・メールアドレス・パスワードは変更できない（送られてきても無視する）
+        # パスワードを変えたいときはログイン画面の「パスワード再設定」から行う
 
         # 名前は生徒・管理者の両方で変更できる
-        name_error = check_student_name(student_name)
-
-        if name_error:
-            error = name_error
-
-        elif current_password or new_password or confirm_password:
-            if not all([current_password, new_password, confirm_password]):
-                error = "パスワード変更欄をすべて入力してください。"
-
-            elif not request.user.check_password(current_password):
-                error = "現在のパスワードが正しくありません。"
-
-            elif new_password != confirm_password:
-                error = "新しいパスワードが一致しません。"
-
-            else:
-                try:
-                    validate_password(new_password, request.user)
-                except ValidationError as e:
-                    error = " ".join(e.messages)
+        error = check_student_name(student_name)
 
         if error is None:
             try:
                 with transaction.atomic():
                     request.user.name = student_name
+                    request.user.save(update_fields=["name"])
 
-                    if new_password:
-                        request.user.set_password(new_password)
-
-                    request.user.save()
-
-                if new_password:
-                    update_session_auth_hash(request, request.user)
-
-                saved = "password" if new_password else "1"
-                return redirect(f"{reverse('phone:setting')}?saved={saved}")
+                return redirect(f"{reverse('phone:setting')}?saved=1")
 
             except Exception:
                 error = "保存に失敗しました。もう一度お試しください。"
