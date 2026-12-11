@@ -23,8 +23,8 @@ from .decorators import lender_required
 # ※ await は Python の予約語なので、await.html の view 名は standby にしている
 
 SCAN_TITLES = {
-    "loan": "借りたい本のISBNを読み込んでください",
-    "return": "返却する本のISBNを読み込んでください",
+    "loan": "借りたい本のバーコードを読み取ってください",
+    "return": "返却する本のバーコードを読み取ってください",
 }
 
 MAX_FAILS = 5
@@ -119,7 +119,7 @@ def normalize_isbn(raw):
 def book_info(request, isbn):
     isbn = normalize_isbn(isbn)
     if not isbn:
-        return JsonResponse({"error": "ISBNの形式が正しくありません"}, status=400)
+        return JsonResponse({"error": "この番号は読み取れませんでした。本の裏表紙の、上の段のバーコード（978で始まる番号）を読み取ってください。"}, status=400)
 
     book = Book.objects.filter(isbn=isbn).first()
     if book is None:
@@ -151,7 +151,7 @@ def save_selected_books(request, mode):
     if not 1 <= len(isbns) <= max_books:
         return JsonResponse({"error": f"本は1～{max_books}冊選択してください"}, status=400)
     if None in isbns or len(set(isbns)) != len(isbns):
-        return JsonResponse({"error": "ISBNが正しくありません"}, status=400)
+        return JsonResponse({"error": "本の番号が正しくありません。もう一度、読み取ってください。"}, status=400)
     if Book.objects.filter(isbn__in=isbns).count() != len(isbns):
         return JsonResponse({"error": "蔵書に登録されていない本があります"}, status=404)
 

@@ -3,18 +3,18 @@
 {% block title %}ISBN手動入力{% endblock %}
 
 {% block content %}
-<h1 class="h2 my-5">{{ page_title }}</h1>
-<h5 class="h5 my-4">ISBNを手動入力またはリーダーにスキャンしてください</h5>
+<h1 class="h2 my-4">{{ page_title }}</h1>
+<h5 class="h5 my-4 lh-base fw-normal">本の裏表紙の上の段のバーコード（978で始まる番号）を読み取ってください。<br>読みとれない場合は、番号を入力できます。</h5>
 
 <form id="isbn_form" class="d-flex gap-2 mx-auto mb-3" style="max-width: 640px;">
   {% csrf_token %}
   <input id="isbn_input" type="text" class="form-control" autocomplete="off" autofocus
-        placeholder="ISBN(10桁または13桁。ハイフンは省略可)">
+        placeholder="本の番号(10桁または13桁。ハイフンは省略可)">
   <button id="isbn_add" type="submit" class="btn btn-primary text-nowrap">追加</button>
 </form>
 <p id="message" class="my-2"></p>
 
-<div class="mx-auto" style="max-width: 640px;">
+<div class="mx-auto" style="max-width: 700px;">
   <table class="table table-bordered align-middle text-start" style="table-layout: fixed;">
     <colgroup>
       <col>
@@ -52,25 +52,49 @@ const confirmBtn = document.getElementById("user_auth");
 const books = new Map();   // isbn → {isbn, title, author}
 let busy = false;
 
-function show(text) { message.textContent = text; }
+function show(text, type = "error") {
+  message.textContent = text;
+  message.classList.remove("text-danger", "text-success");
+  if (text) {
+    message.classList.add(
+      type === "success" ? "text-success" : "text-danger"
+    );
+  }
+}
 
 function render() {
   rows.innerHTML = "";
-  for (const b of books.values()) {
+
+  // 本が1冊も追加されていない場合
+  if (books.size === 0) {
     const tr = document.createElement("tr");
-    for (const text of [b.title, b.author]) {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.append(td);
-    }
-    const del = document.createElement("button");
-    del.textContent = "削除";
-    del.className = "btn btn-sm btn-outline-danger";
-    del.onclick = () => { books.delete(b.isbn); render(); };
     const td = document.createElement("td");
-    td.append(del);
+    td.colSpan = 3;
+    td.textContent = "本が追加されていません";
+    td.className = "text-center text-muted py-3";
     tr.append(td);
     rows.append(tr);
+  } else {
+    for (const b of books.values()) {
+      const tr = document.createElement("tr");
+
+      for (const text of [b.title, b.author]) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.append(td);
+      }
+      const del = document.createElement("button");
+      del.textContent = "削除";
+      del.className = "btn btn-sm btn-outline-danger";
+      del.onclick = () => {
+        books.delete(b.isbn);
+        render();
+      };
+      const td = document.createElement("td");
+      td.append(del);
+      tr.append(td);
+      rows.append(tr);
+    }
   }
   confirmBtn.disabled = books.size === 0;
 }
@@ -97,7 +121,7 @@ async function addBook(raw) {
   .replace(/[－ー−-]/g, "")
   .replace(/\s/g, "");
   if (!/^(\d{13}|\d{9}[\dXx])$/.test(code)) {
-    show("ISBNは10桁または13桁で入力してください");
+    show("番号は10桁または13桁で入力してください");
     return;
   }
   busy = true;
@@ -125,7 +149,7 @@ async function addBook(raw) {
     }
     books.set(data.isbn, { isbn: data.isbn, title: data.title, author: data.author });
     render();
-    show("追加しました: " + data.title);
+    show("追加しました: " + data.title, "success");
     input.value = "";
   } catch (e) {
     console.error(e);
