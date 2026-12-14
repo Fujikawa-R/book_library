@@ -293,7 +293,7 @@ def auth_submit(request, mode):
     # 1. 認証
     if qr_raw is not None:
         student = _auth_by_qr(qr_raw)
-        error = "QRコードを認識できませんでした（有効なのは当日分のみです）"
+        error = "このQRコードは期限が切れています。スマホのマイページを開き直して、新しいQRコードを読み取ってください"
     else:
         try:
             student = _auth_by_password(request)
