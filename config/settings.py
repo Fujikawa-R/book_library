@@ -12,7 +12,9 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 
+import dj_database_url
 from decouple import Csv, config
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -24,19 +26,45 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY WARNING: keep the secret key used in production secret!
 # .env（git には入れない）の SECRET_KEY を使う。
 # .env がないときの値は開発用。公開しているキーなので、本番では必ず .env か環境変数で設定すること
-from decouple import config  # noqa: E402
 
-SECRET_KEY = config("SECRET_KEY", default="") or "django-insecure-dev-only-do-not-use-in-production"
+# Render で動いているか（Render が環境変数 RENDER=true を自動で入れる）
+ON_RENDER = config("RENDER", default=False, cast=bool)
+
+SECRET_KEY = config("SECRET_KEY", default="")
+if not SECRET_KEY:
+    if ON_RENDER:
+        # 本番で公開済みの開発用キーを使わないよう、設定し忘れたら起動しない
+        raise ImproperlyConfigured("Render の Environment に SECRET_KEY を設定してください。")
+    SECRET_KEY = "django-insecure-dev-only-do-not-use-in-production"
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # .env の DEBUG で切り替える（書かなければ開発用の True）。
 # False にすると、エラー時に Django のデバッグ画面ではなく自作の画面（templates/404.html）が出る。
 # このとき runserver は CSS などの静的ファイルを配らなくなるので、手元で試すときは
 # 「python manage.py runserver --insecure」で起動する
-DEBUG = config("DEBUG", default=True, cast=bool)
+# Render では書かなければ False（本番でデバッグ画面を出さないため）
+DEBUG = config("DEBUG", default=not ON_RENDER, cast=bool)
 
 # 開けるホスト名（カンマ区切り）。DEBUG = False のときは、ここにないホストからのアクセスは 400 になる
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1,[::1]", cast=Csv())
+
+# フォームを送れる https のアドレス（カンマ区切り。例: https://yomyom.example.com）。
+# 独自ドメインや cloudflared などで公開するときに足す
+CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
+
+# Render が自動で入れる「○○.onrender.com」は、書かなくても開けるようにする
+RENDER_EXTERNAL_HOSTNAME = config("RENDER_EXTERNAL_HOSTNAME", default="")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
+
+if ON_RENDER:
+    # Render は https で受けて、中では http で渡してくるので、元が https だったことをこのヘッダーで知る
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    # ログインの Cookie は https のときだけ送る
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
@@ -64,7 +92,8 @@ SLACK_BOT_TOKEN = config('SLACK_BOT_TOKEN', default='')
 
 # 生徒がスマホで開くときのサイトのURL（例: https://yomyom.example.com）。Slack の通知に載せるリンクに使う。
 # 空なら、そのとき開いている画面のURL（貸借PCなら貸借PCが開いているアドレス）から作る
-SITE_URL = config('SITE_URL', default='').rstrip('/')
+# Render では書かなければ Render のアドレス（https://○○.onrender.com）を使う
+SITE_URL = config('SITE_URL', default=config('RENDER_EXTERNAL_URL', default='')).rstrip('/')
 
 LOGIN_URL = 'phone:login'
 LOGIN_REDIRECT_URL = 'phone:mypage'
@@ -72,6 +101,8 @@ LOGIN_REDIRECT_URL = 'phone:mypage'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # CSS・JavaScript などの静的ファイルを gunicorn（本番）でも配る。SecurityMiddleware のすぐ後に置く
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -105,11 +136,13 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
+# 環境変数 DATABASE_URL があればそのデータベース（Render の Postgres など）を使う。
+# なければ今までどおり手元の db.sqlite3
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+    )
 }
 
 
@@ -150,6 +183,16 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [
     BASE_DIR / "static",
 ]
+
+# 本番用に collectstatic で静的ファイルを集める場所（git には入れない）
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# whitenoise で圧縮して配る。ファイル名にハッシュを付ける Manifest 版は、
+# テンプレートの「?v=2」での更新と二重になるので使わない
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 
 # django-bootstrap5（{% bootstrap_css %} {% bootstrap_javascript %}）も、CDN ではなく static/vendor のファイルを使う。
 # ネットにつながらない環境でもデザインが崩れないようにするため（static/vendor/README.md 参照）
