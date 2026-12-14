@@ -20,7 +20,6 @@ from django.views.generic import RedirectView
 
 urlpatterns = [
     path("admin/", admin.site.urls),  # Django標準の管理サイト
-    path("accounts/", include("accounts.urls")),  # signup など
     path("accounts/", include("django.contrib.auth.urls")),  # login / logout
     path("phone/", include("phone.urls")),
     path("lender/", include("lender.urls")),
