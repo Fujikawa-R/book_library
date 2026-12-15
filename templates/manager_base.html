@@ -1,0 +1,313 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet"
+      href="{% static 'vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css' %}">
+  <link href="{% static 'vendor/bootstrap-5.3.8/css/bootstrap.min.css' %}" rel="stylesheet">
+  <style>
+    body {
+        margin: 0;
+    }
+
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 60px;
+    padding: 0 4rem;
+    background: linear-gradient(90deg, #2563eb, #1d4ed8);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  }
+
+  .app-header__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-decoration: none;
+    color: #fff;
+  }
+
+  .app-header__title:hover {
+    color: #dbeafe;
+  }
+
+  .app-header__actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .app-header__menu {
+    position: relative;
+    width: 240px;
+  }
+
+  .app-header__select {
+    width: 100%;
+    height: 38px;
+    padding: 0 2.5rem 0 1rem;
+    border: 1px solid #93c5fd;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 1rem;
+    font-weight: 500;
+    color: #1d4ed8;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  .app-header__select:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(219, 234, 254, 0.8);
+  }
+
+  /* 右側の青い ▼ アイコン */
+  .app-header__menu::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0.75rem;
+    width: 20px;
+    height: 20px;
+    transform: translateY(-50%);
+    background: #2563eb;
+    clip-path: polygon(20% 35%, 80% 35%, 50% 70%);
+    pointer-events: none;
+  }
+
+  .app-header__logout {
+    margin: 0;
+  }
+
+  .app-header__logout-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 38px;
+    padding: 0 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 8px;
+    background: transparent;
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .app-header__logout-btn:hover {
+    background: #fff;
+    color: #1d4ed8;
+  }
+
+  @media (max-width: 768px) {
+    .app-header {
+      padding: 0 1rem;
+    }
+    .app-header__menu {
+      width: 170px;
+    }
+    .app-header__logout-text {
+      display: none;
+    }
+  }
+
+  /* スマホ: ヘッダーを1行に収める（メニューは縮められるようにし、ボタンはアイコンだけ） */
+  @media (max-width: 576px) {
+    .app-header {
+      gap: .5rem;
+      padding: 0 .75rem;
+    }
+    .app-header__title {
+      flex-shrink: 0;
+      font-size: 1.15rem;
+      gap: .35rem;
+      letter-spacing: 0;
+    }
+    .app-header__actions {
+      flex: 1;
+      min-width: 0;
+      justify-content: flex-end;
+      gap: .5rem;
+    }
+    .app-header__menu {
+      flex: 0 1 170px;
+      min-width: 6.5rem;
+      width: auto;
+    }
+    .app-header__select {
+      padding: 0 1.9rem 0 .6rem;
+      font-size: .9rem;
+      text-overflow: ellipsis;
+    }
+    .app-header__menu::after {
+      right: .4rem;
+    }
+    .app-header__logout-btn {
+      padding: 0 .65rem;
+    }
+
+    .page-container {
+      padding-top: 1.25rem;
+    }
+    .page-title {
+      font-size: 1.3rem;
+    }
+    .flash-messages {
+      top: 68px;
+    }
+  }
+
+  /* ===== 各画面の共通レイアウト =====
+     どの画面もタイトルが同じ位置に来るように、幅・上の余白・タイトル行の高さをそろえる。
+     <main class="page-container">
+       <div class="page-header">
+         <h1 class="page-title"><i class="bi ..."></i>タイトル</h1>
+         <div class="page-header-actions">右側のボタン（戻る・更新など）</div>
+       </div>
+       ...中身...
+     </main> */
+  /* スクロールバーの有無で中身が左右にずれないように、いつもスクロールバーの場所を空けておく */
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  .page-container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2rem 1rem 3rem;
+  }
+
+  .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    min-height: 2.5rem;  /* ボタンの有無・大きさでタイトルの高さが変わらないように */
+    margin-bottom: 1.5rem;
+  }
+
+  .page-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    min-height: 2.5rem;  /* 右のボタンが下の行に回り込んでも、タイトルの位置が変わらないように */
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .page-title .badge {
+    font-size: .9rem;
+    font-weight: 600;
+  }
+
+  .page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-left: auto;
+  }
+
+  /* 処理結果のお知らせ。画面の上に重ねて出すので、タイトルの位置がずれない */
+  .flash-messages {
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1080;
+    width: min(560px, calc(100% - 2rem));
+  }
+
+  .flash-messages .alert {
+    box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .15);
+  }
+</style>
+{% block style %}{% endblock style %}
+  <title>{% block title %}{% endblock title %}</title>
+</head>
+<body>
+  <header class="app-header">
+  <a class="app-header__title" href="{% url 'manager:rental_list' %}"><i class="bi bi-book-half"></i>yom yom</a>
+
+<div class="app-header__actions">
+<div class="app-header__menu">
+  {% url 'manager:rental_list' as rental_url %}
+  {% url 'manager:book_list' as book_url %}
+  {% url 'manager:user_list' as user_url %}
+  {% url 'manager:department_list' as department_url %}
+  {% url 'manager:report_list' as report_url %}
+  {% url 'manager:notice_list' as notice_url %}
+  {% url 'manager:regular_notice_list' as regular_notice_url %}
+  {% url 'manager:site_setting' as site_setting_url %}
+  {% url 'manager:admin_list' as admin_list_url %}
+  {% url 'manager:admin_signup' as admin_signup_url %}
+
+  <select class="app-header__select" onchange="if (this.value) location.href = this.value;">
+    <option value="{{ rental_url }}" {% if rental_url in request.path %}selected{% endif %}>貸出状況管理</option>
+    <option value="{{ book_url }}" {% if book_url in request.path %}selected{% endif %}>図書管理</option>
+    <option value="{{ user_url }}" {% if user_url in request.path %}selected{% endif %}>ユーザー管理</option>
+    <option value="{{ department_url }}" {% if department_url in request.path %}selected{% endif %}>学科管理</option>
+    <option value="{{ report_url }}" {% if report_url in request.path %}selected{% endif %}>通報管理</option>
+    <option value="{{ notice_url }}" {% if notice_url in request.path %}selected{% endif %}>通知管理</option>
+    <option value="{{ regular_notice_url }}" {% if regular_notice_url in request.path %}selected{% endif %}>通知内容・送信設定</option>
+    <option value="{{ site_setting_url }}" {% if site_setting_url in request.path %}selected{% endif %}>システム設定</option>
+    <option value="{{ admin_list_url }}" {% if admin_list_url in request.path %}selected{% endif %}>管理者一覧</option>
+    <option value="{{ admin_signup_url }}" {% if admin_signup_url in request.path %}selected{% endif %}>アカウント作成</option>
+  </select>
+</div>
+
+  <a href="{% url "phone:mypage" %}" class="app-header__logout-btn text-decoration-none">
+    <i class="bi bi-phone"></i><span class="app-header__logout-text">マイページ</span>
+  </a>
+
+  <form class="app-header__logout" method="post" action="{% url 'manager:logout' %}">
+    {% csrf_token %}
+    <button type="submit" class="app-header__logout-btn" onclick="return confirm('ログアウトしますか？');">
+      <i class="bi bi-box-arrow-right"></i><span class="app-header__logout-text">ログアウト</span>
+    </button>
+  </form>
+</div>
+</header>
+{# 処理結果のお知らせ（「追加しました」など）。出さないと次に開いた別の画面に残って出てしまうので、ここで必ず表示する。 #}
+{# 画面の上に重ねて表示し、成功・お知らせは数秒で自動で消える（エラーと注意は × で閉じるまで残る）。 #}
+{% block messages %}
+{% if messages %}
+<div class="flash-messages">
+  {% for message in messages %}
+  <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show mb-2" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="閉じる"></button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock messages %}
+{% block content %}{% endblock content %}
+<script src="{% static 'vendor/bootstrap-5.3.8/js/bootstrap.bundle.min.js' %}"></script>
+<script>
+  // 成功・お知らせのメッセージは5秒で閉じる
+  document.querySelectorAll(".flash-messages .alert-success, .flash-messages .alert-info").forEach(function (el) {
+    setTimeout(function () { bootstrap.Alert.getOrCreateInstance(el).close(); }, 5000);
+  });
+</script>
+{% block script %}{% endblock script %}
+<!-- パスワード入力欄に表示／非表示ボタンを付ける -->
+<script src="{% static 'js/password_toggle.js' %}"></script>
+</body>
+</html>
+

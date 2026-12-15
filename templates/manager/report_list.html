@@ -1,0 +1,160 @@
+{% extends "manager_base.html" %}
+
+{% block title %}通報管理{% endblock title %}
+
+{% block style %}
+<style>
+    body {
+        background-color: #ffffff;
+    }
+
+    .report-list .list-group-item:hover {
+        background-color: var(--bs-tertiary-bg);
+    }
+
+    /* 未確認の通報は左に赤い線 */
+    .report-list .is-unseen {
+        border-left: 4px solid var(--bs-danger);
+    }
+
+    .report-title {
+        color: var(--bs-body-color);
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .report-title:hover {
+        color: var(--bs-primary);
+        text-decoration: underline;
+    }
+
+    .report-comment {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .report-date {
+        font-size: 0.85rem;
+        color: var(--bs-secondary-color);
+        white-space: nowrap;
+    }
+
+    /* スマホでは通報日時を下に回して、書名の幅を広く取る */
+    @media (max-width: 576px) {
+        .report-list .list-group-item {
+            flex-wrap: wrap;
+            row-gap: .25rem !important;
+        }
+        .report-list .list-group-item > .min-w-0 {
+            flex: 1 1 0;
+        }
+        .report-list .report-date {
+            width: 100%;
+            text-align: left !important;
+        }
+    }
+</style>
+{% endblock style %}
+
+
+{% block content %}
+<div class="page-container">
+
+    <div class="page-header">
+        <h1 class="page-title">
+            <i class="bi bi-flag"></i>通報一覧
+            {% if unseen_count %}
+                <span class="badge rounded-pill text-bg-danger">未確認 {{ unseen_count }}</span>
+            {% endif %}
+        </h1>
+        <a href="?status={{ status }}&page={{ page_obj.number }}" class="btn btn-primary">
+            <i class="bi bi-arrow-clockwise me-1"></i>更新
+        </a>
+    </div>
+
+    <div class="card shadow-sm border-0">
+
+        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+            <span class="text-body-secondary small">{{ page_obj.paginator.count }} 件</span>
+
+            <div class="btn-group btn-group-sm" role="group" aria-label="確認状況で絞り込み">
+                <a href="?" class="btn btn-outline-secondary {% if not status %}active{% endif %}"
+                   {% if not status %}aria-current="true"{% endif %}>すべて</a>
+                <a href="?status=unseen" class="btn btn-outline-secondary {% if status == 'unseen' %}active{% endif %}"
+                   {% if status == 'unseen' %}aria-current="true"{% endif %}>
+                    <i class="bi bi-circle-fill text-danger"></i> 未確認
+                </a>
+                <a href="?status=seen" class="btn btn-outline-secondary {% if status == 'seen' %}active{% endif %}"
+                   {% if status == 'seen' %}aria-current="true"{% endif %}>
+                    <i class="bi bi-check-circle text-secondary"></i> 確認済み
+                </a>
+            </div>
+        </div>
+
+        <ul class="list-group list-group-flush report-list">
+            {% for report in page_obj %}
+                <li class="list-group-item d-flex align-items-center gap-3 py-3 position-relative {% if not report.is_seen %}is-unseen{% endif %}">
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            {% if not report.is_seen %}
+                                <span class="badge text-bg-danger">未確認</span>
+                            {% endif %}
+                            <span class="badge text-bg-light border">{{ report.report_class.name }}</span>
+                            {% if not report.review.is_active %}
+                                <span class="badge text-bg-secondary">削除済み</span>
+                            {% endif %}
+                        </div>
+
+                        <a href="{% url 'manager:report_detail' report_id=report.id %}"
+                           class="report-title fs-5 text-break stretched-link">「{{ report.review.book.title }}」の口コミ</a>
+
+                        <div class="small text-body-secondary report-comment">
+                            {{ report.review.comment|default:"（コメントなし）" }}
+                        </div>
+                        <div class="small text-body-secondary">
+                            通報者 学籍番号 {{ report.student.student_no }}
+                        </div>
+                    </div>
+
+                    <div class="report-date text-end">
+                        {{ report.reported_at|date:"Y/n/j H:i" }}
+                    </div>
+                </li>
+            {% empty %}
+                <li class="list-group-item text-center text-body-secondary py-5">
+                    <i class="bi bi-flag fs-2 d-block mb-2"></i>
+                    {% if status %}該当する通報がありません{% else %}通報はありません{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+
+        <!-- ページネーション -->
+        <div class="card-footer bg-white py-3">
+            <nav aria-label="通報一覧ページ">
+                <ul class="pagination justify-content-center mb-0">
+                    <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                        {% if page_obj.has_previous %}
+                            <a class="page-link" href="?status={{ status }}&page={{ page_obj.previous_page_number }}">&laquo; 前へ</a>
+                        {% else %}
+                            <span class="page-link">&laquo; 前へ</span>
+                        {% endif %}
+                    </li>
+                    <li class="page-item disabled">
+                        <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                    </li>
+                    <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                        {% if page_obj.has_next %}
+                            <a class="page-link" href="?status={{ status }}&page={{ page_obj.next_page_number }}">次へ &raquo;</a>
+                        {% else %}
+                            <span class="page-link">次へ &raquo;</span>
+                        {% endif %}
+                    </li>
+                </ul>
+            </nav>
+        </div>
+
+    </div>
+</div>
+{% endblock content %}

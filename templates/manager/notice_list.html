@@ -1,0 +1,233 @@
+{% extends "manager_base.html" %}
+
+{% block title %}通知内容一覧{% endblock title %}
+
+{% block style %}
+<style>
+  .notice-wrap { max-width: 720px; }
+  .notice-panel { background: #d9d9d9; }
+  .notice-row { background: #fff; flex-wrap: wrap; }
+  .notice-row:hover { background: #f4f6f8; }
+  .unread-dot {
+    width: .8rem; height: .8rem; border-radius: 50%;
+    background: #ff3b3b; flex: none;
+  }
+  .read-dot {
+    width: .8rem; height: .8rem; border-radius: 50%;
+    background: #d9d9d9; flex: none;
+  }
+  .legend { background: #fff; }
+  .legend .dot { width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+    .notice-main { flex: 1 1 14rem; min-width: 0; max-width: 100%; overflow: hidden; }
+    .notice-title { display: inline-block; max-width: 28rem; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  
+  .notice-title, .notice-title:hover { color: inherit; text-decoration: none; }
+  /* 欄全体が貸出の詳細へのリンクなので、生徒名と「既読にする」はその上に出して押せるようにする */
+  .student-link, .seen-form { position: relative; z-index: 2; }
+  .notice-row:has(.stretched-link) { cursor: pointer; }
+  .notice-row.is-force-return { border-left: 4px solid var(--bs-danger); }
+  .notice-row.is-due-soon { border-left: 4px solid var(--bs-warning); }
+  .notice-row.is-overdue { border-left: 4px solid var(--bs-danger); }
+  .overdue-row { border-left: 4px solid var(--bs-danger); }
+  .overdue-list { max-height: 12rem; overflow-y: auto; }
+  .notice-side { margin-left: auto; display: flex; align-items: center; gap: .75rem; }
+  .student-link {
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+  }
+  .student-link:hover {
+    color: var(--bs-primary);
+    text-decoration: underline;
+  }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="page-container">
+  <div class="page-header">
+    <h1 class="page-title"><i class="bi bi-bell"></i>通知内容一覧</h1>
+  </div>
+
+  {# 操作行 #}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <a href="?{{ q_refresh }}" class="btn btn-secondary btn-sm">更新</a>
+
+    {% if page_obj.has_previous %}
+    <a href="?{{ q_prev }}" class="btn btn-secondary btn-sm">前へ</a>
+    {% else %}
+    <button type="button" class="btn btn-secondary btn-sm" disabled>前へ</button>
+    {% endif %}
+
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+
+    {% if page_obj.has_next %}
+    <a href="?{{ q_next }}" class="btn btn-secondary btn-sm">次へ</a>
+    {% else %}
+    <button type="button" class="btn btn-secondary btn-sm" disabled>次へ</button>
+    {% endif %}
+
+    <div class="ms-auto d-flex gap-2">
+      <a href="?{{ q_unread }}"
+         class="btn btn-sm {% if only_unread %}btn-primary{% else %}btn-secondary{% endif %}">未読のみ表示{% if only_unread %}：ON{% endif %}</a>
+      <a href="?{{ q_rental }}"
+         class="btn btn-sm {% if only_rental %}btn-primary{% else %}btn-secondary{% endif %}">貸出のみ表示{% if only_rental %}：ON{% endif %}</a>
+      <a href="?{{ q_return }}"
+         class="btn btn-sm {% if only_return %}btn-primary{% else %}btn-secondary{% endif %}">返却のみ表示{% if only_return %}：ON{% endif %}</a>
+    </div>
+  </div>
+
+  {# 日付検索 #}
+  <form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    {% if only_rental %}<input type="hidden" name="filter" value="rental">{% endif %}
+    {% if only_unread %}<input type="hidden" name="unread" value="1">{% endif %}
+    <input type="hidden" name="order" value="{{ order }}">
+    <label class="small mb-0" for="date-from">期間</label>
+    <input type="date" id="date-from" name="from" value="{{ date_from }}" class="form-control form-control-sm w-auto">
+    <span>〜</span>
+    <input type="date" id="date-to" name="to" value="{{ date_to }}" class="form-control form-control-sm w-auto">
+    <button type="submit" class="btn btn-secondary btn-sm">検索</button>
+    {% if date_from or date_to %}
+    <a href="?{% if only_rental %}filter=rental&{% endif %}{% if only_unread %}unread=1&{% endif %}order={{ order }}"
+       class="btn btn-outline-secondary btn-sm">日付をクリア</a>
+    {% endif %}
+  </form>
+
+  {# 凡例 #}
+  <div class="legend d-inline-flex align-items-center gap-4 rounded px-3 py-2 mb-2 small">
+    <span class="d-flex align-items-center gap-2">
+      <span class="dot" style="background:#ff3b3b"></span>未読
+    </span>
+    <span class="d-flex align-items-center gap-2">
+      <span class="dot" style="background:#d9d9d9"></span>既読
+    </span>
+  </div>
+
+  {# 一覧 #}
+  <div class="notice-panel rounded p-3">
+    <div class="mb-2">
+      <a href="?{{ q_order }}" class="btn btn-light btn-sm">
+        {% if order == "old" %}古い順 ↑{% else %}新着順 ↓{% endif %}</a>
+    </div>
+
+    <div class="d-grid gap-2">
+            {% if overdue_rentals %}
+      <div class="notice-row overdue-row d-block px-3 py-3 rounded">
+        <div class="fw-bold mb-1">
+          <span class="badge text-bg-danger"><i class="bi bi-exclamation-circle-fill me-1"></i>期限切れ</span>
+          返却期限を過ぎた貸出が {{ overdue_rentals|length }} 件あります
+        </div>
+        <ul class="mb-0 small overdue-list">
+          {% for r in overdue_rentals %}
+                    <li>
+            「{{ r.book.title }}」
+            <a href="{% url 'manager:user_detail' user_id=r.student.user_id %}"
+               class="student-link"
+               title="{{ r.student.user.name }}の詳細を見る"><i class="bi bi-person"></i>{{ r.student.user.name }}</a>
+            （返却期限 {{ r.due_date|date:"Y/n/j" }}）
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% for n in page_obj %}
+      <div class="notice-row position-relative d-flex align-items-center gap-3 px-3 py-3 rounded{% if n.notice_class.code == "force_return" %} is-force-return{% elif n.notice_class.code == "overdue_admin" %} is-overdue{% elif n.notice_class.code == "due_soon_admin" %} is-due-soon{% endif %}">
+        {% if not n.is_seen %}<span class="unread-dot" aria-label="未読"></span>
+        {% else %}<span class="read-dot" aria-label="既読"></span>{% endif %}
+        <div class="notice-main">
+          {# 強制返却は、普通の「返却」と見分けられるよう赤い印にする #}
+          {% if n.notice_class.code == "force_return" %}
+          <span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>強制返却</span>
+          {% elif n.notice_class.code == "overdue_admin" %}
+          <span class="badge text-bg-danger"><i class="bi bi-exclamation-circle-fill me-1"></i>{{ n.notice_class.name }}</span>
+          {% elif n.notice_class.code == "due_soon_admin" %}
+          <span class="badge text-bg-warning"><i class="bi bi-clock-fill me-1"></i>{{ n.notice_class.name }}</span>
+          {% else %}
+          <span class="fw-bold">{{ n.notice_class.name }}</span>
+          {% endif %}
+          {% if n.rental %}
+          {# 欄のどこを押しても貸出の詳細へ（stretched-link で欄全体をリンクにする） #}
+          <a href="{% url 'manager:rental_detail' rental_id=n.rental.pk %}?next={{ request.get_full_path|urlencode }}"
+             class="notice-title stretched-link" title="{{ n.rental.book.title }}">「{{ n.rental.book.title }}」</a>
+          <a href="{% url 'manager:user_detail' user_id=n.student.user_id %}"
+             class="small student-link"
+             title="{{ n.student.user.name }}の詳細を見る"><i class="bi bi-person"></i>{{ n.student.user.name }}</a>
+          <div class="small text-body-secondary">
+            貸出日 {{ n.rental.checkout_at|date:"Y/n/j" }}　返却期限 {{ n.rental.due_date|date:"Y/n/j" }}
+            {% if n.notice_class.code == "force_return" and n.rental.returned_at %}　返却日 {{ n.rental.returned_at|date:"Y/n/j" }}{% endif %}
+          </div>
+          {% else %}
+          {# 貸出に関係しない通知（ログアウトキー変更など）。欄を押すとシステム設定へ #}
+          {% if n.notice_class.code == "shortcut_change" %}
+          <a href="{% url 'manager:site_setting' %}" class="notice-title stretched-link">{{ n.detail }}</a>
+          {% else %}
+          <span class="notice-title">{{ n.detail|default:n.notice_class.text }}</span>
+          {% endif %}
+          <div class="small text-body-secondary">
+            {{ n.created_at|date:"Y/n/j H:i" }}{% if n.admin_user %}　変更した管理者 {{ n.admin_user.email }}{% endif %}
+          </div>
+          {% endif %}
+
+        </div>
+        <div class="notice-side">
+          {% if not n.is_seen %}
+          <form method="post" action="{% url 'manager:notice_mark_seen' n.pk %}" class="m-0 seen-form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm text-nowrap">既読にする</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% empty %}
+      <div class="notice-row px-3 py-3 rounded text-muted">通知はありません。</div>
+      {% endfor %}
+    </div>
+  </div>
+</main>
+
+<script>
+  // 通知の行を既読表示に切り替える
+  function showAsSeen(row) {
+    var dot = row.querySelector('.unread-dot');
+    if (dot) { dot.className = 'read-dot'; dot.setAttribute('aria-label', '既読'); }
+    var form = row.querySelector('.seen-form');
+    if (form) { form.remove(); }
+  }
+
+  // 既読をサーバーに送る
+  function postSeen(form, options) {
+    return fetch(form.action, Object.assign({
+      method: 'POST',
+      body: new FormData(form),
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    }, options));
+  }
+
+  // 「既読にする」ボタン
+  document.querySelectorAll('.seen-form').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var row = form.closest('.notice-row');
+      postSeen(form).then(function (res) {
+        if (!res.ok) { form.submit(); return; }
+        showAsSeen(row);
+      }).catch(function () { form.submit(); });
+    });
+  });
+
+  // 行を押して貸出の詳細へ移動するときも既読にする
+  document.querySelectorAll('.notice-title').forEach(function (link) {
+    link.addEventListener('click', function () {
+      var row = link.closest('.notice-row');
+      var form = row.querySelector('.seen-form');
+      if (!form) return;  // 既読なら何もしない
+
+      // keepalive: ページを移動しても送信を中断しない
+      postSeen(form, { keepalive: true }).then(function (res) {
+        if (res.ok) { showAsSeen(row); }
+      });
+    });
+  });
+</script>
+{% endblock content %}

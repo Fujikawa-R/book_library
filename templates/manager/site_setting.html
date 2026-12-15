@@ -1,0 +1,270 @@
+{% extends "manager_base.html" %}
+
+{% block title %}システム設定{% endblock %}
+
+{% block content %}
+<main class="page-container">
+
+    <div class="page-header">
+      <h1 class="page-title"><i class="bi bi-gear"></i>システム設定</h1>
+    </div>
+
+    {# 貸出のルール #}
+    <form method="post" class="card shadow-sm mb-4">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="loan">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-journal-arrow-up me-1"></i>貸出</h2>
+
+        <label for="max_loans" class="form-label">同時に借りられる冊数</label>
+        <div class="input-group" style="max-width: 200px;">
+          <input type="number" class="form-control" id="max_loans" name="max_loans"
+                 value="{{ setting.max_loans }}" min="{{ loans_min }}" max="{{ loans_max }}" required>
+          <span class="input-group-text">冊まで</span>
+        </div>
+        <div class="form-text">
+          {{ loans_help_text }}（{{ loans_min }}〜{{ loans_max }}冊）<br>
+          減らしても、すでに借りている本はそのままです。その生徒は、借りている冊数が新しい冊数より少なくなるまで、新しく借りられません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
+    <form method="post" class="card shadow-sm mb-4">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="due_soon">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-bell me-1"></i>返却期限前通知</h2>
+
+        <label for="due_soon_days" class="form-label">通知の送信日</label>
+        <div class="input-group" style="max-width: 200px;">
+          <span class="input-group-text">返却日の</span>
+          <input type="number" class="form-control" id="due_soon_days"
+                name="due_soon_days" value="{{ setting.due_soon_days }}"
+                min="{{ due_soon_min }}" max="{{ due_soon_max }}" required>
+          <span class="input-group-text">日前</span>
+        </div>
+        <div class="form-text">
+          {{ due_soon_help_text }}<br>
+          変更後は、次の通知の実行から新しい日数で判定します。すでに期限前通知を送った貸出には、あらためて送りません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
+    <form method="post" class="card shadow-sm">
+      {% csrf_token %}
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-tags me-1"></i>口コミのタグ</h2>
+
+        <label for="book_tag_review_threshold" class="form-label">本のタグにする口コミ件数</label>
+        <div class="input-group" style="max-width: 200px;">
+          <input type="number" class="form-control" id="book_tag_review_threshold"
+                 name="book_tag_review_threshold" value="{{ setting.book_tag_review_threshold }}"
+                 min="{{ min_value }}" max="{{ max_value }}" required>
+          <span class="input-group-text">件以上</span>
+        </div>
+        <div class="form-text">
+          {{ help_text }}<br>
+          変更後は、口コミが投稿・編集されたときに新しい件数で判定します。すでに本に付いているタグは外れません。
+        </div>
+      </div>
+      <div class="card-footer bg-white text-end">
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
+    {# 貸借PCの隠しログアウトを開くキー。4つの枠に1つずつキーを押して入れる（使わない枠は空でよい） #}
+    <form method="post" class="card shadow-sm mt-4" id="shortcutForm">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="lender_shortcut">
+      <div class="card-body">
+        <h2 class="h6 fw-bold mb-3"><i class="bi bi-keyboard me-1"></i>貸借PCのログアウト</h2>
+
+        <span class="form-label d-block" id="shortcutLabel">ログアウトのショートカットキー</span>
+        <div class="shortcut-keys" role="group" aria-labelledby="shortcutLabel" aria-describedby="shortcutHelp shortcutError">
+          {% for n in "1234" %}
+            {% if not forloop.first %}<span class="shortcut-plus" aria-hidden="true">＋</span>{% endif %}
+            <input type="text" class="form-control shortcut-key" readonly
+                   aria-label="{{ forloop.counter }}つ目のキー" placeholder="—" autocomplete="off">
+          {% endfor %}
+          <button type="button" class="btn btn-link btn-sm text-secondary" id="shortcutClear">
+            <i class="bi bi-x-circle me-1"></i>クリア
+          </button>
+        </div>
+        <input type="hidden" name="lender_logout_shortcut" id="shortcutValue" value="{{ setting.lender_logout_shortcut }}">
+        <div class="invalid-feedback d-block" id="shortcutError" aria-live="polite"></div>
+        <div class="form-text" id="shortcutHelp">
+          {{ shortcut_help_text }}<br>
+          枠をクリックしてキーを1つ押すと入り、次の枠に進みます（Backspace で消せます）。使わない枠は空のままで大丈夫です。<br>
+          設定できる組み合わせ（初期値：{{ default_shortcut }}）：
+          <ul class="mb-0 ps-3">
+            <li>Ctrl・Shift・Alt と、英字・数字・F1〜F12 のキー1つ（例：Ctrl ＋ Alt ＋ K）</li>
+            <li>F1〜F12 を1つだけ（例：F9）</li>
+            <li>英字だけを3つ以上、同時に押す（例：Y ＋ O ＋ M）。生徒が入力欄に文字を打っている間は反応しません</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between gap-2">
+        <button type="submit" name="reset" value="1" class="btn btn-outline-secondary"
+                {% if setting.lender_logout_shortcut == default_shortcut %}disabled{% endif %}>
+          <i class="bi bi-arrow-counterclockwise me-1"></i>初期値に戻す
+        </button>
+        <button type="submit" class="btn btn-primary px-4" id="shortcutSave" disabled>
+          <i class="bi bi-check-lg me-1"></i>保存
+        </button>
+      </div>
+    </form>
+
+</main>
+{% endblock %}
+
+{% block style %}
+<style>
+  .shortcut-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+  }
+  .shortcut-key {
+    width: 5.5rem;
+    text-align: center;
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+    background-color: #fff !important;
+    cursor: pointer;
+    caret-color: transparent;  /* 文字を打つ欄ではないのでカーソルを出さない */
+  }
+  .shortcut-key:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 .2rem rgba(37, 99, 235, .25);
+  }
+  .shortcut-key.is-filled {
+    background-color: #eff6ff !important;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+  }
+  .shortcut-plus {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+  @media (max-width: 576px) {
+    .shortcut-key { width: 4.2rem; }
+  }
+</style>
+{% endblock %}
+
+{% block script %}
+<script>
+  // 4つの枠に1つずつキーを入れて、ショートカットキーを組み立てる。
+  // サーバー側（library/shortcuts.py）と同じルールで先に確かめる（保存するときにサーバーでも確かめる）
+  (() => {
+    const MODIFIERS = ["Ctrl", "Shift", "Alt"];
+    // ブラウザが先に処理して、ページでは止められない組み合わせ
+    const RESERVED = ["Ctrl+N", "Ctrl+Shift+N", "Ctrl+T", "Ctrl+Shift+T", "Ctrl+W", "Ctrl+Shift+W",
+                      "Ctrl+Shift+Q", "Alt+F4"];
+    const boxes = Array.from(document.querySelectorAll(".shortcut-key"));
+    const value = document.getElementById("shortcutValue");
+    const saveBtn = document.getElementById("shortcutSave");
+    const error = document.getElementById("shortcutError");
+    const saved = value.value;
+
+    // e.code（キーの位置）からキーの名前にする。日本語入力中でも同じキーとして扱える
+    function keyName(code) {
+      if (/^Control/.test(code)) return "Ctrl";
+      if (/^Shift/.test(code)) return "Shift";
+      if (/^Alt/.test(code)) return "Alt";
+      let m = /^Key([A-Z])$/.exec(code);
+      if (m) return m[1];
+      m = /^Digit([0-9])$/.exec(code);
+      if (m) return m[1];
+      return /^F([1-9]|1[0-2])$/.test(code) ? code : null;  // F1〜F12
+    }
+
+    function setBox(box, name) {
+      box.value = name || "";
+      box.classList.toggle("is-filled", !!name);
+    }
+
+    // 枠の中身から「Ctrl+Shift+Alt+L」の形を作る。問題があればエラー文を返す
+    const MIN_LETTER_ONLY_KEYS = 3;
+    function build() {
+      const names = boxes.map(b => b.value).filter(Boolean);
+      if (!names.length) return { error: "キーを入れてください。" };
+      if (new Set(names).size !== names.length) return { error: "同じキーが2回入っています。" };
+      const mods = MODIFIERS.filter(m => names.includes(m));
+      const keys = names.filter(n => !MODIFIERS.includes(n));
+      if (keys.length === 0) return { error: "Ctrl・Shift・Alt だけでは設定できません。英字・数字・F1〜F12 のキーも入れてください。" };
+
+      let combo;
+      if (mods.length) {
+        if (keys.length > 1) return { error: "Ctrl・Shift・Alt を使うときは、ほかのキーは1つだけにしてください（" + keys.join("・") + "）。" };
+        combo = mods.concat(keys).join("+");
+      } else if (keys.length === 1 && /^F\d+$/.test(keys[0])) {
+        combo = keys[0];
+      } else if (keys.every(k => /^[A-Z]$/.test(k)) && keys.length >= MIN_LETTER_ONLY_KEYS) {
+        combo = keys.slice().sort().join("+");  // 同時に押すので順番は関係ない（アルファベット順で保存）
+      } else {
+        return { error: "Ctrl・Shift・Alt を使わない場合は、英字を" + MIN_LETTER_ONLY_KEYS + "つ以上か、F1〜F12 を1つにしてください。" };
+      }
+      if (RESERVED.includes(combo)) {
+        return { error: combo + " はブラウザが先に使ってしまうため設定できません。別の組み合わせにしてください。" };
+      }
+      return { combo };
+    }
+
+    function update() {
+      const result = build();
+      error.textContent = result.error || "";
+      boxes.forEach(b => b.classList.toggle("is-invalid", !!result.error && !!b.value));
+      if (result.combo) value.value = result.combo;
+      saveBtn.disabled = !result.combo || result.combo === saved;
+    }
+
+    boxes.forEach((box, i) => {
+      box.addEventListener("keydown", e => {
+        if (e.key === "Tab") return;  // Tab はふつうに次の欄へ
+        e.preventDefault();
+        if (e.key === "Backspace" || e.key === "Delete") {
+          // 空の枠で Backspace を押したら、1つ前の枠に戻って消す
+          if (!box.value && i > 0) { setBox(boxes[i - 1], ""); boxes[i - 1].focus(); }
+          else setBox(box, "");
+          update();
+          return;
+        }
+        if (e.repeat) return;  // 押しっぱなしで何度も入らないように
+        const name = keyName(e.code);
+        if (!name) {
+          error.textContent = "そのキーは使えません。Ctrl・Shift・Alt・英字・数字・F1〜F12 から選んでください。";
+          return;
+        }
+        setBox(box, name);
+        update();
+        if (i < boxes.length - 1) boxes[i + 1].focus();
+      });
+      // Alt を離したときにブラウザのメニューへ移らないようにする
+      box.addEventListener("keyup", e => { if (e.key === "Alt") e.preventDefault(); });
+    });
+
+    document.getElementById("shortcutClear").addEventListener("click", () => {
+      boxes.forEach(b => setBox(b, ""));
+      update();
+      boxes[0].focus();
+    });
+
+    // 今の設定を枠に入れておく（例: Ctrl+Shift+Alt+L → 4つの枠に1つずつ）
+    saved.split("+").slice(0, boxes.length).forEach((name, i) => setBox(boxes[i], name));
+  })();
+</script>
+{% endblock %}

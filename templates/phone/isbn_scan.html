@@ -1,0 +1,270 @@
+{% extends "phone_base.html" %}
+{% load static %}
+
+{% block title %}ISBNスキャン{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/isbn_scan.css' %}">
+{% endblock %}
+
+{% block content %}
+
+<main class="isbn-page">
+    <div class="isbn-container">
+
+        <!-- ヘッダー -->
+        <div class="isbn-header">
+            <a href="{% url 'phone:book_search' %}" class="back-link" aria-label="検索に戻る">‹</a>
+            <h1>ISBNで検索</h1>
+        </div>
+
+        <p class="isbn-lead">
+            本の裏表紙にある <strong>978</strong> から始まるバーコードを枠の中に合わせてください。
+        </p>
+
+        {% if error %}
+        <div class="isbn-message is-error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <!-- カメラ映像 -->
+        <div class="scanner-box" id="scanner-box">
+            <div id="reader"></div>
+
+            <!-- 外カメ・内カメの切り替え（カメラが2つ以上あるときだけ出す） -->
+            <button type="button" class="camera-switch" id="switch-button" hidden
+                aria-label="内カメラに切り替え">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3" />
+                    <path d="M4 8V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3" />
+                    <polyline points="16 5 20 8 16 11" />
+                    <polyline points="8 19 4 16 8 13" />
+                    <circle cx="12" cy="12" r="2.5" />
+                </svg>
+                <span id="switch-label">内カメ</span>
+            </button>
+
+            <!-- カメラ起動前 -->
+            <div class="scanner-placeholder" id="scanner-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                    <circle cx="12" cy="13" r="4" />
+                </svg>
+                <p>カメラを起動するとスキャンが始まります</p>
+            </div>
+        </div>
+
+        <p class="scan-status" id="scan-status" role="status" aria-live="polite"></p>
+
+        <!-- 操作ボタン -->
+        <button type="button" class="camera-button" id="start-button">
+            カメラを起動
+        </button>
+
+        <button type="button" class="camera-button is-stop" id="stop-button" hidden>
+            カメラを止める
+        </button>
+
+        <a href="{% url 'phone:book_search' %}#isbn" class="typing-link">
+            カメラが使えないときは ISBN を手で入力
+        </a>
+
+    </div>
+</main>
+
+<!-- バーコード読み取りライブラリ（iPhone の Safari でも動く） -->
+<script src="{% static 'vendor/html5-qrcode-2.3.8/html5-qrcode.min.js' %}"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const SCAN_URL = "{% url 'phone:isbn_scan' %}";
+
+        const startButton = document.getElementById("start-button");
+        const stopButton = document.getElementById("stop-button");
+        const switchButton = document.getElementById("switch-button");
+        const switchLabel = document.getElementById("switch-label");
+        const scannerBox = document.getElementById("scanner-box");
+        const placeholder = document.getElementById("scanner-placeholder");
+        const status = document.getElementById("scan-status");
+
+        let scanner = null;
+        let found = false;
+
+        // 使うカメラ。"environment" = 外カメ（背面）、"user" = 内カメ（前面）
+        // 前回選んだほうを覚えておく（保存できないブラウザでは毎回外カメ）
+        const FACING_KEY = "isbnScanFacing";
+        let facing = "environment";
+        try {
+            if (localStorage.getItem(FACING_KEY) === "user") facing = "user";
+        } catch (e) {}
+
+        function updateSwitchButton() {
+            const next = facing === "user" ? "外カメ" : "内カメ";
+            switchLabel.textContent = next;
+            switchButton.setAttribute("aria-label", next + "ラに切り替え");
+            // 内カメは鏡のように左右反転して表示（読み取りには影響しない）
+            scannerBox.classList.toggle("is-front", facing === "user");
+        }
+        updateSwitchButton();
+
+        // カメラが2つ以上あるときだけ切り替えボタンを出す（カメラの許可をもらった後でないと数えられない）
+        async function showSwitchIfAvailable() {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cams = devices.filter(d => d.kind === "videoinput");
+                switchButton.hidden = cams.length < 2;
+            } catch (e) {
+                switchButton.hidden = true;
+            }
+        }
+
+        function showStatus(text, isError = false) {
+            status.textContent = text;
+            status.classList.toggle("is-error", isError);
+        }
+
+        function setRunning(running) {
+            startButton.hidden = running;
+            stopButton.hidden = !running;
+            placeholder.hidden = running;
+            if (!running) switchButton.hidden = true;
+        }
+
+        // ISBN-13 のチェックデジット確認（読み間違い防止）
+        function isValidIsbn13(code) {
+            if (!/^97[89]\d{10}$/.test(code)) return false;
+            let sum = 0;
+            for (let i = 0; i < 12; i++) {
+                sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+            }
+            return (10 - (sum % 10)) % 10 === Number(code[12]);
+        }
+
+        // 読み取り枠（四隅の線）の色を変える。ライブラリが持っている枠の要素を直接塗る
+        const FRAME_ERROR_COLOR = "#ef4444";
+        function setFrameColor(color) {
+            (scanner && scanner.borderShaders || []).forEach(el => {
+                el.style.backgroundColor = color;
+            });
+        }
+
+        // 読み取れたとき
+        function onScan(decodedText) {
+            if (found) return;
+
+            const code = decodedText.replace(/\D/g, "");
+
+            // 日本の本の2段目のバーコード（192… 価格コード）は無視する
+            if (!isValidIsbn13(code)) {
+                showStatus("ISBNではありません。上段の 978 から始まるバーコードを読み取ってください", true);
+                // ライブラリはこの関数のあとに枠を緑にするので、その後で赤に塗り替える
+                queueMicrotask(() => setFrameColor(FRAME_ERROR_COLOR));
+                return;
+            }
+
+            found = true;
+            if (navigator.vibrate) navigator.vibrate(100);
+            showStatus("読み取りました：" + code);
+
+            scanner.stop().catch(() => {}).finally(() => {
+                location.href = SCAN_URL + "?isbn=" + encodeURIComponent(code);
+            });
+        }
+
+        function startScanner() {
+            return scanner.start(
+                { facingMode: facing },
+                {
+                    fps: 10,
+                    // バーコードは横長なので読み取り枠も横長にする
+                    qrbox: (w, h) => ({
+                        width: Math.floor(w * 0.85),
+                        height: Math.floor(Math.min(h, w) * 0.4),
+                    }),
+                },
+                onScan,
+                () => {}   // 読み取れていないフレームは無視
+            );
+        }
+
+        // カメラ起動
+        startButton.addEventListener("click", async function () {
+            if (typeof Html5Qrcode === "undefined") {
+                showStatus("読み取り機能を読み込めませんでした。通信状況を確認してください。", true);
+                return;
+            }
+
+            if (!window.isSecureContext) {
+                showStatus("カメラは https か localhost でのみ使えます。", true);
+                return;
+            }
+
+            scanner = scanner || new Html5Qrcode("reader", {
+                formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
+                verbose: false,
+            });
+
+            startButton.disabled = true;
+            showStatus("カメラを起動しています…");
+
+            try {
+                await startScanner();
+                setRunning(true);
+                showStatus("バーコードを枠に合わせてください");
+                showSwitchIfAvailable();
+            } catch (e) {
+                console.error(e);
+                showStatus("カメラを起動できませんでした。ブラウザのカメラ許可を確認してください。", true);
+            } finally {
+                startButton.disabled = false;
+            }
+        });
+
+        // 外カメ ⇔ 内カメ の切り替え（いったん止めて、もう一方のカメラで起動し直す）
+        switchButton.addEventListener("click", async function () {
+            if (!scanner || found) return;
+            const prev = facing;
+            facing = facing === "user" ? "environment" : "user";
+            switchButton.disabled = true;
+            showStatus("カメラを切り替えています…");
+            try {
+                if (scanner.isScanning) await scanner.stop();
+                await startScanner();
+                try { localStorage.setItem(FACING_KEY, facing); } catch (e) {}
+                showStatus("バーコードを枠に合わせてください");
+            } catch (e) {
+                console.error(e);
+                // 切り替えられなかったら元のカメラに戻す
+                facing = prev;
+                try {
+                    if (!scanner.isScanning) await startScanner();
+                    showStatus("カメラを切り替えられませんでした。", true);
+                } catch (e2) {
+                    setRunning(false);
+                    showStatus("カメラを起動できませんでした。もう一度「カメラを起動」を押してください。", true);
+                }
+            } finally {
+                updateSwitchButton();
+                switchButton.disabled = false;
+            }
+        });
+
+        // カメラ停止
+        stopButton.addEventListener("click", async function () {
+            if (scanner && scanner.isScanning) {
+                await scanner.stop().catch(() => {});
+            }
+            setRunning(false);
+            showStatus("");
+        });
+
+        // 画面を離れるときはカメラを止める
+        window.addEventListener("pagehide", function () {
+            if (scanner && scanner.isScanning) scanner.stop().catch(() => {});
+        });
+
+    });
+</script>
+
+{% endblock %}

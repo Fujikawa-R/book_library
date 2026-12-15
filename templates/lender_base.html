@@ -1,0 +1,191 @@
+{% load static django_bootstrap5 lender_tags %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}yom yom{% endblock %}</title>
+  <link rel="stylesheet"
+      href="{% static 'vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css' %}">
+  {% block extra_head %}{% endblock %}
+  {% bootstrap_css %}
+  <link rel="stylesheet" href="{% static 'css/lender/lender_base.css' %}">
+</head>
+<body>
+  <header class="app-header">
+    <p class="app-header__title mt-3" id="app-logo">
+      <i class="bi bi-book-half"></i>
+        yom yom
+    </p>
+    {% with page=request.resolver_match.url_name %}
+      {% if page == "isbn_scan" or page == "qr_scan" or page == "auth_submit" %}
+        <ol class="app-steps" aria-label="操作の進行状況">
+          <li class="app-steps__item {% if page == 'isbn_scan' %}is-current{% else %}is-done{% endif %}">
+            <span class="app-steps__num">1</span>本を選ぶ
+          </li>
+          <li class="app-steps__item {% if page != 'isbn_scan' %}is-current{% endif %}">
+            <span class="app-steps__num">2</span>本人確認
+          </li>
+          <li class="app-steps__item">
+            <span class="app-steps__num">3</span>完了
+          </li>
+        </ol>
+      {% endif %}
+    {% endwith %}
+    {% block header_back %}
+        <a href="{% url 'lender:standby' %}" class="app-header__logout-btn">最初の画面にもどる</a>
+    {% endblock %}
+  </header>
+
+  <main class="container text-center py-4">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    (() => {
+      const STANDBY_URL = "{% url 'lender:standby' %}";
+      const IDLE_MS = 3 * 60 * 1000;
+
+      if (location.pathname === STANDBY_URL) return;
+
+      let timer;
+      const resetTimer = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+              console.log("idle -> standby");
+              location.href = STANDBY_URL;
+          }, IDLE_MS);
+      };
+
+      // バーコードリーダーの入力はキー入力として届くため、keydownも操作に含める
+      ["keydown", "mousedown", "touchstart"].forEach(ev =>
+          document.addEventListener(ev, resetTimer, { passive: true })
+      );
+      resetTimer();
+    })();
+  </script>
+  {# 管理者用：隠しログアウト。ロゴを5秒長押し、またはショートカットキー（manager のシステム設定で変更できる。初期値 Ctrl+Shift+Alt+L）で確認ダイアログを開く #}
+  <div class="modal fade" id="lenderLogoutModal" tabindex="-1" data-shortcut="{% lender_logout_shortcut %}" aria-labelledby="lenderLogoutModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" action="{% url 'lender:logout' %}" class="modal-content text-start" id="lenderLogoutForm">
+        {% csrf_token %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="lenderLogoutModalLabel">
+            <i class="bi bi-shield-lock me-1"></i>管理者メニュー
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-3">
+            この貸借PCからログアウトします。<br>
+            <small class="text-secondary">ログアウトすると、もう一度ログインするまで貸出・返却ができなくなります。</small>
+          </p>
+          <label for="lenderLogoutPassword" class="form-label">この貸借PCアカウントのパスワード</label>
+          {# ブラウザが保存したパスワードを自動で入れないように new-password にしている #}
+          <input type="password" class="form-control" id="lenderLogoutPassword" name="password"
+                 autocomplete="new-password" required>
+          <div class="invalid-feedback" id="lenderLogoutError"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+          <button type="submit" class="btn btn-danger" id="lenderLogoutSubmit">
+            <i class="bi bi-box-arrow-right me-1"></i>ログアウト
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {% bootstrap_javascript %}
+  <script>
+    // 隠しログアウト。生徒が普通に使う操作では開かないようにしている
+    //  - ロゴ「yomyom」を5秒間押し続ける（マウス・タッチどちらでも）
+    //  - ショートカットキー（システム設定で決めた組み合わせ。初期値 Ctrl+Shift+Alt+L）
+    (() => {
+      const HOLD_MS = 5000;
+      const logo = document.getElementById("app-logo");
+      const modalEl = document.getElementById("lenderLogoutModal");
+      if (!logo || !modalEl) return;
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+
+      let holdTimer = null;
+      let opened = false;  // 長押しで開いたときは、指を離したときのリンク移動を止める
+
+      const startHold = () => {
+        opened = false;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => { opened = true; modal.show(); }, HOLD_MS);
+      };
+      const cancelHold = () => clearTimeout(holdTimer);
+
+      logo.addEventListener("pointerdown", startHold);
+      ["pointerup", "pointerleave", "pointercancel"].forEach(ev => logo.addEventListener(ev, cancelHold));
+      logo.addEventListener("contextmenu", e => e.preventDefault());  // スマホ・タブレットの長押しメニューを出さない
+      logo.addEventListener("click", e => { if (opened) { e.preventDefault(); opened = false; } });
+
+      // 「Ctrl+Shift+Alt+L」「M+O+Y」の形を読み取る。押されたキーは e.code（キーの位置）で比べる
+      const MODS = ["Ctrl", "Shift", "Alt"];
+      const parts = (modalEl.dataset.shortcut || "Ctrl+Shift+Alt+L").split("+");
+      const want = { ctrl: parts.includes("Ctrl"), shift: parts.includes("Shift"), alt: parts.includes("Alt") };
+      const toCode = k => /^[0-9]$/.test(k) ? "Digit" + k : /^F\d+$/.test(k) ? k : "Key" + k;
+      const wantCodes = parts.filter(p => !MODS.includes(p)).map(toCode);
+      // 英字だけの組み合わせ（例: M+O+Y）は、文字を打っている欄の中では反応させない（パスワード入力などで偶然そろわないように）
+      const lettersOnly = wantCodes.length > 1;
+
+      const held = new Set();  // 今押されているキー（e.code）
+      const isTyping = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+
+      document.addEventListener("keydown", e => {
+        held.add(e.code);
+        if (e.repeat || e.metaKey) return;
+        if (e.ctrlKey !== want.ctrl || e.shiftKey !== want.shift || e.altKey !== want.alt) return;
+        if (!wantCodes.includes(e.code)) return;
+        if (!wantCodes.every(c => held.has(c))) return;
+        // 指定のキー以外（修飾キーを除く）が押されていたら開かない
+        const extra = [...held].some(c => !wantCodes.includes(c) && !/^(Control|Shift|Alt)/.test(c));
+        if (extra) return;
+        if (lettersOnly && isTyping(document.activeElement)) return;
+        e.preventDefault();
+        held.clear();
+        modal.show();
+      });
+      document.addEventListener("keyup", e => held.delete(e.code));
+      // 別のウィンドウに移ったときなどに、押しっぱなし扱いで残らないようにする
+      window.addEventListener("blur", () => held.clear());
+
+      // パスワードを確かめてからログアウトする（間違っていたらダイアログの中にエラーを出す）
+      const form = document.getElementById("lenderLogoutForm");
+      const pw = document.getElementById("lenderLogoutPassword");
+      const err = document.getElementById("lenderLogoutError");
+      const submit = document.getElementById("lenderLogoutSubmit");
+      const resetForm = () => { pw.value = ""; pw.classList.remove("is-invalid"); err.textContent = ""; };
+
+      modalEl.addEventListener("shown.bs.modal", () => pw.focus());
+      modalEl.addEventListener("hidden.bs.modal", resetForm);  // 閉じたら入力を消す
+
+      form.addEventListener("submit", async e => {
+        e.preventDefault();
+        submit.disabled = true;
+        try {
+          const res = await fetch(form.action, { method: "POST", body: new FormData(form) });
+          const data = await res.json();
+          if (data.ok) {
+            location.href = data.redirect;
+            return;
+          }
+          err.textContent = data.error;
+        } catch (_) {
+          err.textContent = "通信に失敗しました。もう一度お試しください。";
+        }
+        pw.classList.add("is-invalid");
+        pw.value = "";
+        pw.focus();
+        submit.disabled = false;
+      });
+    })();
+  </script>
+  {% block extra_js %}{% endblock %}
+<!-- パスワード入力欄に表示／非表示ボタンを付ける -->
+<script src="{% static 'js/password_toggle.js' %}"></script>
+</body>
+</html>

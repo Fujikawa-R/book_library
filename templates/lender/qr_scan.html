@@ -1,0 +1,123 @@
+{% extends "lender_base.html" %}
+
+{% block title %}利用者認証{% endblock %}
+
+{% block content %}
+<h1 class="fs-2 mt-5 mb-3">認証してください</h1>
+
+<div class="d-flex justify-content-center gap-4 mb-4">
+    <button type="button" id="tabQr" class="btn btn-outline-dark">QRコード</button>
+    <button type="button" id="tabManual" class="btn btn-outline-dark">手動入力</button>
+</div>
+
+{% if error %}
+    <p class="text-danger text-center">{{ error }}</p>
+{% endif %}
+
+<!-- QR読み取り -->
+<section id="panelQr" class="text-center">
+    <p class="mb-3 fs-4">QRコードをリーダーにかざしてください</p>
+    <form id="qrForm" method="post" action="{% url 'lender:auth_submit' mode %}">
+        {% csrf_token %}
+        <input id="qr_input" name="qr_token" type="password" autocomplete="off" data-no-toggle
+               class="form-control mx-auto" style="max-width: 320px;" required>
+    </form>
+</section>
+
+<!-- 手動入力 -->
+<section id="panelManual" hidden>
+    <form method="post" id="LoginForm" action="{% url 'lender:auth_submit' mode %}">
+        {% csrf_token %}
+        <div class="row justify-content-center align-items-center mb-3">
+            <label for="student_id" class="fs-4 col-4 col-sm-3 text-end">学籍番号</label>
+            <div class="col-7 col-sm-5">
+                <input type="text" id="student_id" name="student_id"
+                       class="form-control form-control-lg rounded-0 border-danger-subtle"
+                       autocomplete="username" required>
+            </div>
+        </div>
+        <div class="row justify-content-center align-items-center mb-4">
+            <label for="password" class="fs-4 col-4 col-sm-3 text-end">パスワード</label>
+            <div class="col-7 col-sm-5">
+                <div class="input-group input-group-lg">
+                    <input type="password" id="password" name="password"
+                           class="form-control rounded-0 border-danger-subtle"
+                           autocomplete="current-password" required>
+                    <!-- パスワードの表示/非表示の切り替え -->
+                    <button type="button" id="passwordToggle"
+                            class="btn btn-outline-secondary rounded-0 border-danger-subtle"
+                            aria-label="パスワードを表示" aria-pressed="false" title="パスワードを表示">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div class="row justify-content-center mt-4">
+            <div class="col-8 col-sm-3">
+                <button type="submit" class="btn btn-primary btn-lg w-100">認証する</button>
+            </div>
+        </div>
+    </form>
+</section>
+
+<div class="row justify-content-center mt-4">
+    <div class="col-8 col-sm-3">
+        <a href="{% url 'lender:isbn_scan' mode %}" class="btn btn-secondary btn-lg w-100">キャンセル</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const tabQr = document.getElementById("tabQr");
+    const tabManual = document.getElementById("tabManual");
+    const panelQr = document.getElementById("panelQr");
+    const panelManual = document.getElementById("panelManual");
+    const qrInput = document.getElementById("qr_input");
+
+    function showTab(name) {
+        const isQr = name === "qr";
+        panelQr.hidden = !isQr;
+        panelManual.hidden = isQr;
+        tabQr.className = "btn " + (isQr ? "btn-dark" : "btn-outline-dark");
+        tabManual.className = "btn " + (isQr ? "btn-outline-dark" : "btn-dark");
+        (isQr ? qrInput : document.getElementById("student_id")).focus();
+    }
+
+    tabQr.onclick = () => showTab("qr");
+    tabManual.onclick = () => showTab("manual");
+
+    // QR表示中は、フォーカスが外れてもリーダー入力を受けるため入力欄に戻す
+    qrInput.addEventListener("blur", () => {
+        if (!panelQr.hidden && !document.querySelector(".modal.show")) {  // ダイアログ表示中は戻さない
+            setTimeout(() => qrInput.focus(), 0);
+        }
+    });
+
+    // 二重送信を防ぐ
+    document.getElementById("qrForm").addEventListener("submit", () => {
+        qrInput.readOnly = true;
+    });
+
+    // パスワードの表示/非表示を切り替える
+    const passwordInput = document.getElementById("password");
+    const passwordToggle = document.getElementById("passwordToggle");
+    passwordToggle.addEventListener("click", () => {
+        const show = passwordInput.type === "password";
+        passwordInput.type = show ? "text" : "password";
+        passwordToggle.querySelector("i").className = show ? "bi bi-eye-slash" : "bi bi-eye";
+        const label = show ? "パスワードを隠す" : "パスワードを表示";
+        passwordToggle.setAttribute("aria-label", label);
+        passwordToggle.title = label;
+        passwordToggle.setAttribute("aria-pressed", String(show));
+        passwordInput.focus();
+    });
+
+    // 送信するときは必ず隠した状態に戻す（ブラウザに平文として残さないため）
+    document.getElementById("LoginForm").addEventListener("submit", () => {
+        passwordInput.type = "password";
+    });
+
+    showTab("{{ tab|default:'qr' }}");
+</script>
+{% endblock %}

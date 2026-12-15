@@ -1,0 +1,470 @@
+{% extends "phone_base.html" %}
+
+{% load static %}
+
+{% block title %}図書詳細{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/detail.css' %}?v=12">
+{% endblock %}
+
+{% block content %}
+
+<main class="detail-page">
+    <div class="detail-container">
+
+        <!-- 書籍情報 -->
+        <section class="book-detail-card">
+
+            {% if messages %}
+                {% for message in messages %}
+                    <p class="admin-message" role="status">{{ message }}</p>
+                {% endfor %}
+            {% endif %}
+
+            <div class="book-main">
+
+                <!-- 書籍情報 -->
+                <div class="book-data">
+
+                    {% if book.is_suspended %}
+                    <div class="suspended-badge" role="status">貸出停止中</div>
+                    {% endif %}
+
+                    <div class="book-data-item">
+                        <span class="data-label">タイトル</span>
+                        <span class="data-value">
+                            {{ book.title|default:"タイトル未登録" }}
+                        </span>
+                    </div>
+
+                    <div class="book-data-item">
+                        <span class="data-label">著者</span>
+                        <span class="data-value">
+                            {{ book.author|default:"著者未登録" }}
+                        </span>
+                    </div>
+                    <div class="book-data-item">
+                        <span class="data-label">ISBN</span>
+                        <span class="data-value">
+                            {{ book.isbn|default:"ISBN未登録" }}
+                        </span>
+                    </div>
+                    <div class="book-data-item">
+                        <span class="data-label">本棚</span>
+                        <span class="data-value">
+                            {{ book.shelf|default:"未登録" }}
+                        </span>
+                    </div>       
+                </div>
+
+                <!-- 書籍画像 -->
+                <div class="book-image">
+                    <img src="https://cover.openbd.jp/{{ book.isbn }}.jpg" alt="{{ book.title }}"
+                         loading="lazy"
+                         onerror="this.style.display='none'; this.nextElementSibling.style.display=''; this.nextElementSibling.nextElementSibling.style.display='';">
+                    <span style="display:none;"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path></svg></span>
+                    <small style="display:none;">NO IMAGE</small>
+                </div>
+
+            </div>
+
+            <!-- タグ（多いときは2行まで表示して「全て表示」） -->
+            <div class="book-tags">
+                <span class="data-label">タグ</span>
+                {% if book_tags %}
+                    <ul class="review-tags book-tags-list is-clamped" id="book-tags-list">
+                        {% for tag in book_tags %}<li>#{{ tag.name }}</li>{% endfor %}
+                    </ul>
+                    <button type="button" class="description-more" id="book-tags-more"
+                            data-label="全て表示（{{ book_tags|length }}件）" hidden>全て表示（{{ book_tags|length }}件）</button>
+                {% else %}
+                    <p class="book-tags-empty">タグなし</p>
+                {% endif %}
+            </div>
+
+            <!-- 概要（登録されているときだけ。長いときは4行まで表示して「全て表示」） -->
+            {% if book.description %}
+                <div class="book-description">
+                    <span class="data-label">概要</span>
+                    <p class="description-text is-clamped" id="description-text">{{ book.description }}</p>
+                    <button type="button" class="description-more" id="description-more" hidden>全て表示</button>
+                </div>
+            {% endif %}
+
+            <!-- 評価 -->
+            <div class="book-rating">
+                <span class="rating-label">評価</span>
+                <span class="rating-star">☆</span>
+                <span class="rating-score">
+                    {% if book.rating is not None %}{{ book.rating|floatformat:1 }}{% else %}-{% endif %}/5
+                </span>
+            </div>
+
+            {% if is_admin %}
+            <!-- 管理者メニュー：図書情報の編集と貸出停止（タグの編集は管理画面で行う） -->
+            <div class="admin-panel">
+                <span class="data-label">管理者メニュー</span>
+
+                {% if admin_error %}
+                    <p class="review-error">{{ admin_error }}</p>
+                {% endif %}
+
+                <div class="admin-actions" id="admin-actions" {% if admin_error %}hidden{% endif %}>
+                    <button type="button" class="admin-edit-btn" id="admin-edit-open">図書情報を編集</button>
+                    <form method="post" class="admin-suspend-form"
+                          onsubmit="return confirm('{% if book.is_suspended %}この本の貸出を再開しますか？{% else %}この本を貸出停止にしますか？{% endif %}');">
+                        {% csrf_token %}
+                        {% if book.is_suspended %}
+                            <button type="submit" name="action" value="resume_book" class="admin-resume-btn">貸出を再開</button>
+                        {% else %}
+                            <button type="submit" name="action" value="suspend_book" class="admin-suspend-btn">貸出停止にする</button>
+                        {% endif %}
+                    </form>
+                </div>
+
+                <form method="post" class="admin-edit-form" id="admin-edit-form" {% if not admin_error %}hidden{% endif %}>
+                    {% csrf_token %}
+
+                    <label class="data-label" for="admin-title">タイトル<span class="required-badge">必須</span></label>
+                    <input type="text" name="title" id="admin-title" value="{{ admin_form.title }}" maxlength="255" required>
+
+                    <label class="data-label" for="admin-author">著者</label>
+                    <input type="text" name="author" id="admin-author" value="{{ admin_form.author }}" maxlength="255">
+
+                    <label class="data-label" for="admin-copies">冊数（現在 {{ lending_count }} 冊貸出中）</label>
+                    <input type="number" name="total_copies" id="admin-copies" value="{{ admin_form.total_copies }}"
+                           min="0" inputmode="numeric" required>
+
+                    <label class="data-label" for="admin-description">概要（{{ description_max_length }}文字以内）</label>
+                    <textarea name="description" id="admin-description" rows="6"
+                              maxlength="{{ description_max_length }}">{{ admin_form.description }}</textarea>
+
+                    <a href="{% url 'manager:book_detail' book.isbn %}" class="admin-manager-link">タグの編集は管理画面で行えます</a>
+
+                    <div class="review-form-actions">
+                        <button type="button" class="review-cancel-btn" id="admin-edit-cancel">キャンセル</button>
+                        <button type="submit" name="action" value="admin_save" class="review-save-btn">保存</button>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+
+        </section>
+
+        <!-- 口コミ -->
+        <section class="review-section">
+
+            <h2>口コミ</h2>
+
+            <!-- 自分の口コミ -->
+            <div class="review-group">
+
+                <h3>自分の口コミ</h3>
+
+                {% if error %}
+                    <p class="review-error">{{ error }}</p>
+                {% endif %}
+
+                <div class="my-review" id="my-review-view" {% if error and can_review %}hidden{% endif %}>
+                    {% if my_review %}
+                        <div class="review-top">
+                            <span class="review-stars">★ {{ my_review.point }}/5</span>
+                            <span class="review-date">{{ my_review.updated_at|date:"Y/m/d" }}</span>
+                        </div>
+                        {% if my_review.comment %}
+                            <p>{{ my_review.comment|linebreaksbr }}</p>
+                        {% else %}
+                            <p class="empty-review">コメントなし</p>
+                        {% endif %}
+                        {% with tags=my_review.tags.all %}
+                            {% if tags %}
+                                <ul class="review-tags">
+                                    {% for tag in tags %}<li>#{{ tag.name }}</li>{% endfor %}
+                                </ul>
+                            {% endif %}
+                        {% endwith %}
+                    {% else %}
+                        <p class="empty-review">
+                            まだ口コミを投稿していません
+                        </p>
+                    {% endif %}
+                </div>
+
+                {% if can_review %}
+                    <button type="button" class="review-edit-btn" id="review-edit-open" {% if error %}hidden{% endif %}>
+                        {% if my_review %}編集{% else %}口コミを書く{% endif %}
+                    </button>
+
+                    <form method="post" class="review-form" id="review-form" {% if not error %}hidden{% endif %}>
+                        {% csrf_token %}
+
+                        <span class="data-label">評価点<span class="required-badge">必須</span></span>
+                        <div class="star-input">
+                            {% for p in point_choices %}
+                                <input type="radio" name="point" value="{{ p }}" id="point-{{ p }}"
+                                       {% if form_point == p %}checked{% endif %} required>
+                                <label for="point-{{ p }}" title="{{ p }}点">★</label>
+                            {% endfor %}
+                        </div>
+                        <p class="star-hint">★をタップして評価点を選んでください</p>
+
+                        <label class="data-label" for="review-comment">コメント（任意）</label>
+                        <textarea name="comment" id="review-comment" rows="5" maxlength="1000"
+                                  placeholder="本の感想を書いてください">{{ form_comment }}</textarea>
+
+                        <!-- 図書検索の「タグで絞り込み」と同じく、選択数と「選択を解除」を出す -->
+                        <div class="tag-select-head">
+                            <span class="data-label">
+                                タグ（任意・{{ review_tag_limit }}個まで）<span id="tag-selected-count" hidden></span>
+                            </span>
+                            {% if tag_choices %}
+                                <button type="button" class="tag-clear-link" id="tag-clear" hidden>選択を解除</button>
+                            {% endif %}
+                        </div>
+                        <!-- 1. 新規タグ入力 -->
+                        <input type="text" name="new_tags" class="new-tag-input" value="{{ form_new_tags }}"
+                               placeholder="新しいタグ（「,」や空白で区切る）" aria-label="新しいタグ">
+
+                        {% if tag_choices %}
+                            <!-- 2. タグの絞り込み（送信しないので name なし） -->
+                            <input type="search" class="tag-search-input" id="tag-search"
+                                   placeholder="タグを検索" aria-label="タグを検索" autocomplete="off">
+
+                            <!-- 3. タグ一覧（範囲が大きいときは折りたたむ） -->
+                            <div class="tag-input is-collapsed" id="tag-list">
+                                {% for tag in tag_choices %}
+                                    <span class="tag-chip" data-name="{{ tag.name|lower }}">
+                                        <input type="checkbox" name="tags" value="{{ tag.pk }}" id="tag-{{ tag.pk }}"
+                                               {% if tag.pk|stringformat:"s" in form_tag_ids %}checked{% endif %}>
+                                        <label for="tag-{{ tag.pk }}">#{{ tag.name }}</label>
+                                    </span>
+                                {% endfor %}
+                            </div>
+                            <p class="tag-search-empty" id="tag-search-empty" hidden>該当するタグがありません</p>
+                            <button type="button" class="tag-toggle-btn" id="tag-toggle" hidden>すべて表示</button>
+                        {% endif %}
+
+                        <div class="review-form-actions">
+                            <button type="button" class="review-cancel-btn" id="review-edit-cancel">キャンセル</button>
+                            <button type="submit" name="action" value="save" class="review-save-btn">保存</button>
+                        </div>
+                    </form>
+
+                {% elif show_review_period and not error %}
+                    <p class="empty-review">口コミを書けるのは、貸出中または返却から{{ review_days_after_return }}日以内の本だけです</p>
+                {% endif %}
+
+                {# 削除は口コミを書ける期間を過ぎてもできる #}
+                {% if my_review %}
+                    <form method="post" class="review-delete-form" id="review-delete-form" {% if error and can_review %}hidden{% endif %}
+                          onsubmit="return confirm('口コミを削除しますか？');">
+                        {% csrf_token %}
+                        <button type="submit" name="action" value="delete" class="review-delete-btn">削除</button>
+                    </form>
+                {% endif %}
+
+            </div>
+
+            <!-- その他の口コミ -->
+            <div class="review-group">
+
+                <h3>その他の口コミ</h3>
+
+                <div class="other-reviews">
+
+                    {% for review in reviews %}
+
+                    <article class="review-item">
+
+                        <div class="review-top">
+                            <span class="review-user">
+                                {{ review.reviewer_name }}
+                            </span>
+
+                            <span class="review-stars">
+                                ★ {{ review.point }}/5
+                            </span>
+                        </div>
+
+                        {% if review.comment %}
+                            <p>{{ review.comment|linebreaksbr }}</p>
+                        {% endif %}
+
+                        {% if review.tags.all %}
+                            <ul class="review-tags">
+                                {% for tag in review.tags.all %}<li>#{{ tag.name }}</li>{% endfor %}
+                            </ul>
+                        {% endif %}
+
+                        <div class="review-bottom">
+                            <span class="review-date">{{ review.updated_at|date:"Y/m/d" }}</span>
+                            {% if can_report %}
+                                {% if review.id in reported_review_ids %}
+                                    <span class="review-report-link is-reported">通報済み</span>
+                                {% else %}
+                                    <a href="{% url 'phone:review_report' review.id %}" class="review-report-link">通報</a>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+
+                    </article>
+
+                    {% empty %}
+
+                    <p class="empty-review">
+                        まだ口コミがありません
+                    </p>
+
+                    {% endfor %}
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </div>
+
+</main>
+
+<script>
+    // 概要（4行）・タグ（2行）に収まらないときだけ「全て表示」を出す
+    function setupMore(boxId, buttonId) {
+        const box = document.getElementById(boxId);
+        const more = document.getElementById(buttonId);
+        if (!box || !more) return;
+        const label = more.dataset.label || "全て表示";
+        if (box.scrollHeight > box.clientHeight + 1) more.hidden = false;
+        more.addEventListener("click", function () {
+            const clamped = box.classList.toggle("is-clamped");
+            more.textContent = clamped ? label : "閉じる";
+        });
+    }
+    setupMore("book-tags-list", "book-tags-more");
+    setupMore("description-text", "description-more");
+
+    // 管理者：「図書情報を編集」で操作ボタンと編集フォームを切り替える
+    (function () {
+        const openBtn = document.getElementById("admin-edit-open");
+        const cancelBtn = document.getElementById("admin-edit-cancel");
+        if (!openBtn || !cancelBtn) return;
+        const form = document.getElementById("admin-edit-form");
+        const actions = document.getElementById("admin-actions");
+        const error = document.querySelector(".admin-panel .review-error");
+
+        function setEditing(editing) {
+            form.hidden = !editing;
+            actions.hidden = editing;
+            if (!editing && error) error.hidden = true;
+        }
+        openBtn.addEventListener("click", function () { setEditing(true); });
+        cancelBtn.addEventListener("click", function () {
+            form.reset();
+            setEditing(false);
+        });
+    })();
+
+    // 「編集」で表示とフォームを切り替える
+    (function () {
+        const openBtn = document.getElementById("review-edit-open");
+        const cancelBtn = document.getElementById("review-edit-cancel");
+        if (!openBtn || !cancelBtn) return;
+
+        const form = document.getElementById("review-form");
+        const view = document.getElementById("my-review-view");
+        const deleteForm = document.getElementById("review-delete-form");
+        const error = document.querySelector(".review-error");
+
+        function setEditing(editing) {
+            form.hidden = !editing;
+            view.hidden = editing;
+            openBtn.hidden = editing;
+            if (deleteForm) deleteForm.hidden = editing;
+            if (!editing && error) error.hidden = true;
+        }
+
+        openBtn.addEventListener("click", function () { setEditing(true); });
+        cancelBtn.addEventListener("click", function () {
+            form.reset();
+            setEditing(false);
+        });
+    })();
+
+    // タグの絞り込み検索と、範囲が大きいタグ一覧の折りたたみ
+    (function () {
+        const list = document.getElementById("tag-list");
+        if (!list) return;
+
+        const search = document.getElementById("tag-search");
+        const toggle = document.getElementById("tag-toggle");
+        const empty = document.getElementById("tag-search-empty");
+        const form = document.getElementById("review-form");
+        const chips = Array.from(list.querySelectorAll(".tag-chip"));
+        const checks = Array.from(list.querySelectorAll("input[type=checkbox]"));
+        const count = document.getElementById("tag-selected-count");
+        const clear = document.getElementById("tag-clear");
+        let expanded = false;
+
+        // 選択中の数を見出しに出し、1つ以上選んでいるときだけ「選択を解除」を出す
+        function updateCount() {
+            const n = checks.filter(function (c) { return c.checked; }).length;
+            count.textContent = "（" + n + "個選択中）";
+            count.hidden = n === 0;
+            clear.hidden = n === 0;
+        }
+        list.addEventListener("change", updateCount);
+        clear.addEventListener("click", function () {
+            checks.forEach(function (c) { c.checked = false; });
+            updateCount();
+        });
+
+        // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
+        chips.filter(function (c) { return c.querySelector("input").checked; })
+             .reverse()
+             .forEach(function (c) { list.prepend(c); });
+
+        function collapsedHeight() {
+            return parseFloat(getComputedStyle(list).getPropertyValue("--collapsed-height")) || 0;
+        }
+
+        function update() {
+            const q = search.value.trim().toLowerCase();
+            let shown = 0;
+            chips.forEach(function (chip) {
+                const hit = !q || chip.dataset.name.includes(q);
+                chip.hidden = !hit;
+                if (hit) shown++;
+            });
+            empty.hidden = shown > 0;
+
+            // 一度広げて本来の高さを測り、はみ出すときだけ折りたたむ（検索中は全件表示）
+            list.classList.remove("is-collapsed");
+            const overflowing = list.scrollHeight > collapsedHeight() + 1;
+            list.classList.toggle("is-collapsed", !q && !expanded && overflowing);
+
+            toggle.hidden = !!q || !overflowing;
+            toggle.textContent = expanded ? "閉じる" : "すべて表示（" + chips.length + "件）";
+        }
+
+        search.addEventListener("input", update);
+        // 検索欄で Enter を押してもフォームを送信しない
+        search.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") e.preventDefault();
+        });
+        toggle.addEventListener("click", function () {
+            expanded = !expanded;
+            update();
+        });
+        // フォームが表示されたとき（非表示中は高さが測れない）に再計算する
+        new MutationObserver(update).observe(form, { attributes: true, attributeFilter: ["hidden"] });
+        form.addEventListener("reset", function () {
+            setTimeout(function () { search.value = ""; expanded = false; update(); updateCount(); }, 0);
+        });
+
+        update();
+        updateCount();
+    })();
+</script>
+
+{% endblock %}

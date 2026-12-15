@@ -1,0 +1,221 @@
+{% extends "lender_base.html" %}
+
+{% block title %}ISBN手動入力{% endblock %}
+
+{% block content %}
+<h1 class="h2 my-4">{{ page_title }}</h1>
+<h5 class="h5 my-4 lh-base fw-normal">本の裏表紙の上の段のバーコード（978で始まる番号）を読み取ってください。<br>読みとれない場合は、番号を入力できます。</h5>
+
+<form id="isbn_form" class="d-flex gap-2 mx-auto mb-3" style="max-width: 640px;">
+  {% csrf_token %}
+  <input id="isbn_input" type="text" class="form-control" autocomplete="off" autofocus
+        placeholder="本の番号(10桁または13桁。ハイフンは省略可)">
+  <button id="isbn_add" type="submit" class="btn btn-primary text-nowrap">追加</button>
+</form>
+<p id="message" class="my-2"></p>
+
+<div class="mx-auto" style="max-width: 700px;">
+  <table class="table table-bordered align-middle text-start" style="table-layout: fixed;">
+    <colgroup>
+      <col>
+      <col style="width: 30%;">
+      <col style="width: 90px;">
+    </colgroup>
+    <thead><tr><th>タイトル</th><th>著者</th><th></th></tr></thead>
+    <tbody id="rows" class="text-break"></tbody>
+  </table>
+</div>
+
+<div class="d-flex justify-content-center gap-3 mt-3">
+  <button id="user_auth" type="button" class="btn btn-primary col-6" disabled>次へ（本人確認）</button>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const MODE = "{{ mode }}";
+const MAX_BOOKS = {{ max_books }};  // 選べる本の数（貸出は manager のシステム設定の冊数）
+
+const CONFIRM_URL = "{% url 'lender:qr_scan' mode %}"; // 確定 → 本人確認
+
+const SAVE_BOOKS_URL = "{% url 'lender:save_selected_books' mode %}";
+
+const BOOK_API    = "{% url 'lender:book_info' 'ISBN' %}";            // 'ISBN' は、後で置き換える目印
+
+const STORAGE_KEY = "selectedBooks_" + MODE;   // 読み取り画面と同じキー(一覧を共有する)
+
+const message = document.getElementById("message");
+const rows = document.getElementById("rows");
+const input = document.getElementById("isbn_input");
+const confirmBtn = document.getElementById("user_auth");
+
+const books = new Map();   // isbn → {isbn, title, author}
+let busy = false;
+
+function show(text, type = "error") {
+  message.textContent = text;
+  message.classList.remove("text-danger", "text-success");
+  if (text) {
+    message.classList.add(
+      type === "success" ? "text-success" : "text-danger"
+    );
+  }
+}
+
+function render() {
+  rows.innerHTML = "";
+
+  // 本が1冊も追加されていない場合
+  if (books.size === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 3;
+    td.textContent = "本が追加されていません";
+    td.className = "text-center text-muted py-3";
+    tr.append(td);
+    rows.append(tr);
+  } else {
+    for (const b of books.values()) {
+      const tr = document.createElement("tr");
+
+      for (const text of [b.title, b.author]) {
+        const td = document.createElement("td");
+        td.textContent = text;
+        tr.append(td);
+      }
+      const del = document.createElement("button");
+      del.textContent = "削除";
+      del.className = "btn btn-sm btn-outline-danger";
+      del.onclick = () => {
+        books.delete(b.isbn);
+        render();
+      };
+      const td = document.createElement("td");
+      td.append(del);
+      tr.append(td);
+      rows.append(tr);
+    }
+  }
+  confirmBtn.disabled = books.size === 0;
+}
+
+// 読み取り画面から来たときの一覧を復元する(復元したら、保存分は消す)
+try {
+  const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]");
+  for (const b of saved) books.set(b.isbn, b);
+} catch (e) {}
+sessionStorage.removeItem(STORAGE_KEY);
+render();
+
+// 全角数字を半角数字に変換
+function toHalfWidth(str) {
+  return str.replace(/[０-９]/g, s =>
+    String.fromCharCode(s.charCodeAt(0) - 0xFEE0)
+  );
+}
+
+async function addBook(raw) {
+  if (busy) return;
+  input.value = "";
+  const code = toHalfWidth(raw)
+  .replace(/[－ー−-]/g, "")
+  .replace(/\s/g, "");
+  if (!/^(\d{13}|\d{9}[\dXx])$/.test(code)) {
+    show("番号は10桁または13桁で入力してください");
+    return;
+  }
+  busy = true;
+  try {
+    const res = await fetch(
+      BOOK_API.replace("ISBN", encodeURIComponent(code)) + "?mode=" + encodeURIComponent(MODE)
+    );
+    if (!(res.headers.get("content-type") || "").includes("json")) {
+      show(`サーバーがJSONを返していません(状態 ${res.status})`);
+      return;
+    }
+    const data = await res.json();
+    if (!res.ok) { show(data.error); return; }
+    if (books.has(data.isbn)) {
+      show("この本は追加済みです");
+      input.value = "";
+      return;
+    }
+    if (books.size >= MAX_BOOKS) {
+      show(MODE === "loan"
+        ? `同時に借りられるのは${MAX_BOOKS}冊までです`
+        : `一度に返却できるのは${MAX_BOOKS}冊までです`);
+      input.value = "";
+      return;
+    }
+    books.set(data.isbn, { isbn: data.isbn, title: data.title, author: data.author });
+    render();
+    show("追加しました: " + data.title, "success");
+    input.value = "";
+  } catch (e) {
+    console.error(e);
+    show("通信に失敗しました");
+  } finally {
+    busy = false;
+    input.focus();
+  }
+}
+
+// ボタンなど操作可能な要素以外へフォーカスが移ったときは、リーダー入力を受けるため入力欄に戻す
+input.addEventListener("blur", (e) => {
+  if (!e.relatedTarget && !document.querySelector(".modal.show")) {  // ダイアログ表示中は戻さない
+    setTimeout(() => input.focus(), 0);
+  }
+});
+
+// Enterキーでも、「追加」ボタンでも、同じ処理
+document.getElementById("isbn_form").onsubmit = (e) => {
+  e.preventDefault();
+  addBook(input.value);
+};
+
+// 確定ボタン：ISBNをDjangoへ送信してから画面遷移
+async function goNext(url) {
+  if (busy || books.size === 0) return;
+
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "送信中...";
+
+  try {
+    const response = await fetch(SAVE_BOOKS_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": document.querySelector(
+          "#isbn_form [name=csrfmiddlewaretoken]"
+        ).value
+      },
+      body: JSON.stringify({
+        books: [...books.values()].map(b => ({
+          isbn: b.isbn
+        }))
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      show(data.error || "ISBNの送信に失敗しました");
+      return;
+    }
+
+    // 送信成功後、本人認証画面へ
+    location.href = url;
+
+  } catch (error) {
+    console.error(error);
+    show("通信に失敗しました");
+
+  } finally {
+    confirmBtn.disabled = books.size === 0;
+    confirmBtn.textContent = "次へ（本人確認）";
+  }
+}
+
+confirmBtn.onclick = () => goNext(CONFIRM_URL);
+</script>
+{% endblock %}

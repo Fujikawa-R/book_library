@@ -1,0 +1,226 @@
+/* =========================
+   ISBNスキャン・入力画面
+========================= */
+.isbn-page {
+    min-height: 100vh;
+    background-color: #f8fafc;
+    padding: 24px 16px 110px;
+}
+
+.isbn-container {
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 20px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+}
+
+.isbn-page [hidden] {
+    display: none !important;
+}
+
+/* =========================
+   ヘッダー
+========================= */
+.isbn-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.isbn-header h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.back-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: #475569;
+    font-size: 28px;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.back-link:active {
+    background-color: #f1f5f9;
+}
+
+.isbn-lead {
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #475569;
+}
+
+/* =========================
+   メッセージ
+========================= */
+.isbn-message {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.isbn-message.is-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+/* =========================
+   カメラ映像
+========================= */
+.scanner-box {
+    position: relative;
+    overflow: hidden;
+    min-height: 240px;
+    border-radius: 14px;
+    background-color: #0f172a;
+}
+
+#reader {
+    width: 100%;
+    border: none !important;
+}
+
+#reader video {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+}
+
+.scanner-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #94a3b8;
+    text-align: center;
+}
+
+.scanner-placeholder svg {
+    width: 44px;
+    height: 44px;
+}
+
+.scanner-placeholder p {
+    margin: 0;
+    font-size: 13px;
+}
+
+.scan-status {
+    min-height: 20px;
+    margin: 12px 0;
+    font-size: 13px;
+    text-align: center;
+    color: #2563eb;
+}
+
+.scan-status.is-error {
+    color: #b91c1c;
+}
+
+/* 内カメは鏡のように左右反転して表示する（読み取りは元の映像で行うので影響なし） */
+.scanner-box.is-front #reader video {
+    transform: scaleX(-1);
+}
+
+/* 外カメ・内カメ切り替えボタン（映像の右上に重ねる） */
+.camera-switch {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 999px;
+    background-color: rgba(15, 23, 42, 0.6);
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+.camera-switch svg {
+    width: 20px;
+    height: 20px;
+}
+
+.camera-switch:active {
+    transform: scale(0.95);
+}
+
+.camera-switch:disabled {
+    opacity: 0.6;
+}
+
+/* =========================
+   ボタン
+========================= */
+.camera-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 12px;
+    background-color: #2563eb;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.camera-button:active {
+    transform: scale(0.98);
+}
+
+.camera-button:disabled {
+    opacity: 0.6;
+}
+
+.camera-button.is-stop {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+.typing-link {
+    display: block;
+    margin-top: 16px;
+    font-size: 13px;
+    text-align: center;
+    color: #2563eb;
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   入力画面は幅を広げすぎず中央に置く
+========================= */
+@media (min-width: 768px) {
+    .isbn-page {
+        min-height: calc(100vh - 64px);
+        padding: 40px 24px 48px;
+    }
+}

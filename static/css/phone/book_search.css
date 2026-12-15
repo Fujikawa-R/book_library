@@ -1,0 +1,693 @@
+/* 全体 */
+.book-search {
+    min-height: 100vh;
+    background-color: #f8fafc;
+    padding-bottom: 100px;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+/* ヘッダー */
+.search-header {
+    background: #2563eb;
+    color: white;
+    padding: 24px 20px 30px;
+    border-radius: 0 0 24px 24px;
+}
+
+.header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.app-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.header-icon {
+    font-size: 24px;
+}
+
+.search-header h1 {
+    font-size: 26px;
+    margin: 0 0 8px;
+    font-weight: 700;
+}
+
+.search-header p {
+    font-size: 13px;
+    color: #dbeafe;
+    margin: 0;
+}
+
+/* コンテンツ */
+.search-content {
+    padding: 20px 16px;
+    max-width: 500px;
+    margin: 0 auto;
+}
+
+/* 検索フォーム */
+.search-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.search-row {
+    display: flex;
+    gap: 8px;
+}
+
+/* =========================
+   タグで絞り込み（図書詳細の口コミのタグ選択と同じ見た目）
+========================= */
+.search-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    background: white;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+}
+
+.search-tags-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.search-tags .data-label {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.tag-clear-link {
+    color: #2563eb;
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.tag-search-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px 8px 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: #f8fafc;
+    /* 左の虫眼鏡アイコン */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px center;
+    background-size: 15px 15px;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.tag-search-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+    background-color: white;
+}
+
+.tag-input {
+    --collapsed-height: 66px; /* 折りたたみ時はチップ約2行分 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    position: relative;
+}
+
+/* 長いタグ一覧を折りたたみ、下端をフェードさせる */
+.tag-input.is-collapsed {
+    max-height: var(--collapsed-height);
+    overflow: hidden;
+}
+
+.tag-input.is-collapsed::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 24px;
+    background: linear-gradient(rgba(255, 255, 255, 0), #fff);
+    pointer-events: none;
+}
+
+/* 「すべて表示」で広げたときはPCと同じく、タグ一覧の中だけをスクロールさせる
+   （スマホは高さの基準になる枠がないので、画面の半分までにする） */
+.tag-input:not(.is-collapsed) {
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
+.tag-chip {
+    display: inline-flex;
+}
+
+.tag-chip[hidden],
+.tag-search-empty[hidden],
+.tag-toggle-btn[hidden] {
+    display: none;
+}
+
+.tag-input input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.tag-input label {
+    padding: 6px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: white;
+    color: #475569;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.tag-input input:checked + label {
+    border-color: #2563eb;
+    background-color: #2563eb;
+    color: white;
+}
+
+.tag-input input:focus-visible + label {
+    outline: 2px solid #93c5fd;
+}
+
+.tag-search-empty {
+    margin: 0;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.tag-toggle-btn {
+    align-self: flex-start;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.search-input-wrapper {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 10px;
+    padding: 0 12px;
+    background: white;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    height: 48px;
+}
+
+.search-input-wrapper svg {
+    width: 20px;
+    height: 20px;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.search-input-wrapper input {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 14px;
+}
+
+.search-input-wrapper:focus-within {
+    border-color: #2563eb;
+}
+
+.search-submit {
+    border: none;
+    background: #2563eb;
+    color: white;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* =========================
+   検索条件をまとめて畳むボタン（スマホ・タブレットのみ）
+========================= */
+.search-side-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 10px 14px;
+    background: white;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.search-side-toggle svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    transition: transform 0.2s;
+}
+
+.search-side-toggle:focus-visible {
+    outline: 2px solid #93c5fd;
+}
+
+/* 畳んだときはボタンと並び替え以外を隠し、矢印を下向きにする（PC幅では畳まない） */
+@media (max-width: 1023px) {
+    .search-side.is-folded > :not(.search-side-toggle):not(.filter-area) {
+        display: none;
+    }
+
+    .search-side.is-folded .search-side-toggle svg {
+        transform: rotate(180deg);
+    }
+}
+
+/* ISBN検索 */
+.isbn-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    background: #dbeafe;
+    color: #2563eb;
+    border: none;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* フィルター */
+.filter-area {
+    display: flex;
+    gap: 8px;
+    margin: 22px 0;
+}
+
+.filter-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 18px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 20px;
+    color: #64748b;
+    font-size: 13px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+/* 選択中のフィルター */
+.filter-btn.active {
+    background-color: #2563eb;
+    border-color: #2563eb;
+    color: white;
+    font-weight: 600;
+}
+
+/* 検索結果 */
+.result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.result-header h2 {
+    font-size: 17px;
+    color: #1e293b;
+    margin: 0;
+}
+
+.result-header span {
+    font-size: 12px;
+    color: #64748b;
+}
+
+/* 検索結果なし */
+.no-results {
+    text-align: center;
+    padding: 40px 15px;
+    color: #64748b;
+    font-size: 14px;
+}
+
+/* 書籍一覧 */
+.book-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* 書籍カードのリンク */
+.book-card-link,
+.book-card-link:link,
+.book-card-link:visited,
+.book-card-link:hover,
+.book-card-link:active {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    border-radius: 16px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* リンク内の文字装飾 */
+.book-card-link * {
+    text-decoration: none;
+}
+
+/* 書籍カード */
+.book-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px;
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    transition:
+        transform 0.2s,
+        border-color 0.2s,
+        box-shadow 0.2s;
+}
+
+/* ホバー時 */
+@media (hover: hover) {
+    .book-card-link:hover .book-card {
+        border-color: #93c5fd;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+    }
+}
+
+/* クリック時 */
+.book-card-link:active .book-card {
+    transform: scale(0.98);
+}
+
+/* キーボード操作時 */
+.book-card-link:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 3px;
+}
+
+/* 表紙 */
+.book-cover {
+    position: relative;
+    width: 70px;
+    aspect-ratio: 5 / 7;  /* 本の表紙の形（図書詳細と同じ） */
+    flex-shrink: 0;
+    overflow: hidden;
+    background: #dbeafe;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    color: #2563eb;
+}
+
+/* 表紙の画像は「BOOK」の絵の上に重ねる。読み込み中や画像がないときは下の絵が見える */
+.book-cover img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.book-cover span {
+    font-size: 28px;
+}
+
+.book-cover span svg {
+    display: block;  /* 文字の下の余白が入らないように */
+}
+
+.book-cover small {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+/* 書籍情報 */
+.book-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.book-info h3 {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+    overflow-wrap: anywhere;
+}
+
+.book-description {
+    font-size: 12px;
+    line-height: 1.6;
+    color: #64748b;
+    margin: 0 0 10px;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+/* 一覧では2行まで */
+.book-description.is-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.book-description.is-empty {
+    color: #94a3b8;
+}
+
+/* 「全て表示」「閉じる」 */
+.description-toggle {
+    display: block;
+    margin: -6px 0 10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.description-toggle[hidden] {
+    display: none;
+}
+
+/* 評価 */
+.book-rating {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 14px;
+    color: #334155;
+    font-weight: 600;
+}
+
+.star {
+    color: #eab308;
+    font-size: 20px;
+}
+
+/* 在庫 */
+.book-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+}
+
+.stock {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.available {
+    color: #15803d;
+}
+
+.unavailable {
+    color: #b45309;
+}
+
+.arrow {
+    font-size: 25px;
+    color: #94a3b8;
+    line-height: 1;
+}
+
+/* 小さいスマホ */
+@media (max-width: 360px) {
+    .search-content {
+        padding: 16px 12px;
+    }
+
+    .book-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .book-cover {
+        width: 60px;
+        height: 80px;
+    }
+
+    .book-info h3 {
+        font-size: 15px;
+    }
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   横幅を広げて本を複数列で並べる
+========================= */
+@media (min-width: 768px) {
+    .book-search {
+        min-height: calc(100vh - 64px);
+        padding-bottom: 48px;
+    }
+
+    .search-content {
+        max-width: 1100px;
+        padding: 32px 24px;
+    }
+
+    .book-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    /* 同じ行のカードの高さをそろえる */
+    .book-card-link,
+    .book-card {
+        height: 100%;
+    }
+}
+
+/* =========================
+   広いPC（1024px以上）
+   左に検索条件、右に検索結果の2列にする
+========================= */
+@media (min-width: 1024px) {
+    /* PCは検索条件を常に表示するので、畳むボタンは出さない */
+    .search-side-toggle {
+        display: none;
+    }
+
+    .search-content {
+        display: grid;
+        grid-template-columns: 320px minmax(0, 1fr);
+        gap: 32px;
+        align-items: start;
+    }
+
+    /* 検索条件のカード（タグを全部出すので高さは中身に合わせ、カード内でスクロールさせない） */
+    .search-side {
+        padding: 20px;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+
+    /* 検索欄は狭いので、検索ボタンは入力欄の下に全幅で置く */
+    .search-side .search-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .search-side .search-input-wrapper {
+        flex: none;
+    }
+
+    .search-side .search-submit {
+        height: 44px;
+    }
+
+    /* カードの中にあるのでタグ欄の枠は外す */
+    .search-side .search-tags {
+        padding: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    /* 左側の並び：表示順 → 検索フォーム（HTMLの順番はスマホと同じまま）
+       「バーコードをスキャン」はフォームの中で検索ボタンのすぐ下に置く */
+    .search-side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .search-side .filter-area {
+        order: 1;
+        margin: 0;
+    }
+
+    .search-side .isbn-button {
+        margin: 0;
+    }
+
+    .search-side .search-form {
+        order: 2;
+    }
+
+    /* PCはタグを最初から全部表示する（折りたたみ・「すべて表示」・タグ一覧のスクロールなし） */
+    .search-side .tag-input,
+    .search-side .tag-input:not(.is-collapsed) {
+        max-height: none;
+        overflow: visible;
+        padding-right: 0;
+    }
+
+    .search-side .filter-btn {
+        flex: 1;
+    }
+
+    .result-header h2 {
+        font-size: 20px;
+    }
+}

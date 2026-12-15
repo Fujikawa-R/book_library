@@ -1,0 +1,107 @@
+
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>yom yom | ログイン</title>
+    <link rel="stylesheet" href="{% static 'css/phone/login.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/phone/password_reset.css' %}">
+</head>
+<body>
+
+<main class="login-page">
+    <div class="login-container">
+
+        <div class="login-header">
+            <h1>yom yom</h1>
+            <p>図書管理システム</p>
+        </div>
+
+        {% if user.is_authenticated %}
+
+            <div class="login-card">
+                <h2>ログイン中</h2>
+                <p>{{ user.email }}</p>
+
+                <a href="{% url 'phone:mypage' %}" class="login-button">
+                    マイページへ
+                </a>
+            </div>
+
+        {% else %}
+
+            <div class="login-card">
+                <h2>ログイン</h2>
+
+                {# 新規登録のあとなどのお知らせ #}
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="{% if message.tags == 'success' %}success-message{% elif message.tags == 'warning' %}warning-message{% else %}error-message{% endif %}" role="status">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                {% if form.non_field_errors %}
+                    <div class="error-message">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'phone:login' %}">
+                    {% csrf_token %}
+
+                    <input type="hidden" name="next" value="{{ next }}">
+
+                    <div class="form-group">
+                        <label for="id_username">メールアドレス</label>
+                        <input
+                            type="email"
+                            id="id_username"
+                            name="username"
+                            placeholder="メールアドレスを入力"
+                            autocomplete="username"
+                            value="{{ form.username.value|default_if_none:'' }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="id_password">パスワード</label>
+                        <input
+                            type="password"
+                            id="id_password"
+                            name="password"
+                            placeholder="パスワードを入力"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <a href="{% url 'phone:password_reset' %}" class="forgot-link">パスワードを忘れた方</a>
+
+                    <button type="submit" class="login-button">
+                        ログイン
+                    </button>
+                </form>
+
+                <div class="register-link">
+                    <p>アカウントをお持ちでない方</p>
+                    <a href="{% url 'phone:signup' %}" class="register-button">
+                        新規登録
+                    </a>
+                </div>
+            </div>
+
+        {% endif %}
+
+    </div>
+</main>
+
+<!-- パスワード入力欄に表示／非表示ボタンを付ける -->
+<script src="{% static 'js/password_toggle.js' %}"></script>
+</body>
+</html>

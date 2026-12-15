@@ -1,0 +1,594 @@
+/* =========================
+   設定画面全体
+========================= */
+.setting-page {
+    min-height: 100vh;
+    background-color: #f8fafc;
+    padding: 24px 16px 110px;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+.setting-page * {
+    box-sizing: border-box;
+}
+
+/* =========================
+   コンテンツ
+========================= */
+.setting-container {
+    max-width: 500px;
+    margin: 0 auto;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 24px 20px;
+}
+
+/* =========================
+   学籍番号
+========================= */
+.student-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 22px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.student-label {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: #64748b;
+}
+
+.student-header h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.student-icon {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: #dbeafe;
+    color: #2563eb;
+}
+
+.student-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* 管理者のアイコンは色を変えて生徒と見分けやすくする */
+.student-icon.is-admin {
+    background-color: #fef3c7;
+    color: #b45309;
+}
+
+/* =========================
+   タイトル
+========================= */
+.setting-title {
+    margin: 24px 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+/* =========================
+   フォーム
+========================= */
+.setting-form {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.form-group label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    background-color: #f8fafc;
+    color: #1e293b;
+    font-size: 14px;
+    outline: none;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    border-color: #2563eb;
+    background-color: white;
+}
+
+.form-group input::placeholder {
+    color: #94a3b8;
+}
+
+/* =========================
+   パスワード
+========================= */
+.password-section {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.password-section h3 {
+    margin: 0;
+    font-size: 16px;
+    color: #1e293b;
+}
+
+/* パスワード入力欄 */
+.password-input-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.password-input-wrapper input {
+    width: 100%;
+    padding-right: 55px;
+}
+
+/* 目のアイコンボタン */
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 36px;
+    height: 36px;
+    padding: 0;
+
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    color: #2563eb;
+    background-color: #eff6ff;
+}
+
+.eye-icon {
+    width: 20px;
+    height: 20px;
+}
+
+/* パスワード非表示中は目に斜線 */
+.password-toggle:not(.is-visible)::after {
+    content: "";
+    position: absolute;
+    width: 25px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: currentColor;
+    transform: rotate(-45deg);
+}
+
+/* =========================
+   閲覧モード
+========================= */
+.setting-form input[readonly],
+.setting-form select:disabled,
+.password-mask {
+    background-color: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    cursor: default;
+}
+
+.password-mask {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 17px;
+    letter-spacing: 3px;
+}
+
+/* =========================
+   閲覧中（「変更」を押す前）
+   入力欄ではなく、項目名と値を文字で並べる
+========================= */
+.setting-value {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: #1e293b;
+    overflow-wrap: anywhere;
+}
+
+.setting-form:not(.editing) {
+    gap: 0;
+}
+
+.setting-form:not(.editing) .setting-actions {
+    margin-top: 20px;
+}
+
+.setting-form:not(.editing) .form-group {
+    gap: 2px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.setting-form:not(.editing) .form-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.setting-form:not(.editing) .form-group input,
+.setting-form:not(.editing) .form-group select {
+    display: none;
+}
+
+.setting-form:not(.editing) .password-mask {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #1e293b;
+    font-size: 16px;
+}
+
+/* 変更中は文字の表示を隠して入力欄を出す */
+.setting-form.editing .setting-value {
+    display: none;
+}
+
+/* 学科のように変更できない項目は、変更中も文字のまま見せる */
+.setting-form.editing .setting-value.is-fixed {
+    display: block;
+    color: #64748b;
+}
+
+.setting-note {
+    display: none;
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.setting-form.editing .setting-note {
+    display: block;
+}
+
+/* =========================
+   編集モード
+========================= */
+.setting-form.editing input:not([readonly]),
+.setting-form.editing select:not(:disabled) {
+    background-color: white;
+    border-color: #cbd5e1;
+}
+
+.setting-form.editing input:focus,
+.setting-form.editing select:focus {
+    border-color: #2563eb;
+}
+
+/* =========================
+   操作ボタン
+========================= */
+.setting-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+/* 共通 */
+.edit-button,
+.reset-button,
+.save-button {
+    padding: 12px 18px;
+    border: none;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* 変更ボタン */
+.edit-button {
+    padding: 12px 22px;
+    background-color: #2563eb;
+    color: white;
+}
+
+/* キャンセルボタン */
+.reset-button {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+/* 保存ボタン */
+.save-button {
+    background-color: #2563eb;
+    color: white;
+}
+
+/* ボタン押下時 */
+.edit-button:active,
+.reset-button:active,
+.save-button:active {
+    transform: scale(0.98);
+}
+
+/* =========================
+   ログアウト
+========================= */
+.logout-form {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.logout-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 48px; /* スマホで押しやすい高さ */
+    padding: 12px 16px;
+
+    border: 1.5px solid #dc2626;
+    border-radius: 12px;
+    background-color: #fff;
+    color: #dc2626;
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.logout-button:hover {
+    background-color: #fef2f2;
+}
+
+.logout-button:active {
+    transform: scale(0.98);
+    background-color: #fee2e2;
+}
+
+.logout-button:focus-visible {
+    outline: 3px solid rgba(220, 38, 38, 0.35);
+    outline-offset: 2px;
+}
+
+/* 編集中はログアウトを薄くして誤タップを防ぐ */
+.setting-form.editing ~ .logout-form .logout-button {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+/* =========================
+   メッセージ
+========================= */
+.setting-message {
+    padding: 12px;
+    border-radius: 10px;
+    background-color: #dcfce7;
+    color: #166534;
+    font-size: 13px;
+}
+
+/* 保存結果のメッセージ（消えずに残る） */
+.form-message {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.form-message.is-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.form-message.is-success {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+}
+
+/* =========================
+   トースト
+========================= */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 100px;
+    z-index: 9999;
+    transform: translate(-50%, 20px);
+
+    max-width: calc(100% - 32px);
+    padding: 12px 20px;
+    border-radius: 999px;
+    background: #57caca;
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.toast.error {
+    background: #c62828;
+}
+
+/* =========================
+   非表示制御
+========================= */
+.setting-page [hidden] {
+    display: none !important;
+}
+
+/* =========================
+   小さいスマホ
+========================= */
+@media (max-width: 360px) {
+    .setting-page {
+        padding: 16px 12px 100px;
+    }
+
+    .setting-container {
+        padding: 20px 14px;
+    }
+
+    .setting-actions {
+        gap: 8px;
+    }
+
+    .edit-button,
+    .reset-button,
+    .save-button {
+        padding: 12px;
+    }
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   入力画面は幅を広げすぎず中央に置く
+========================= */
+@media (min-width: 768px) {
+    .setting-page {
+        min-height: calc(100vh - 64px);
+        padding: 40px 24px 48px;
+    }
+
+    /* 下のフッターが無いのでトーストも下に寄せる */
+    .toast {
+        bottom: 32px;
+    }
+}
+
+/* =========================
+   広いPC（1024px以上）
+   左にアカウント情報とログアウト、右に設定フォームの2列にする
+========================= */
+@media (min-width: 1024px) {
+    .setting-container {
+        max-width: 960px;
+        padding: 32px;
+
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+        column-gap: 40px;
+    }
+
+    /* 左：アカウント情報（アイコンを上にして縦並び） */
+    .student-header {
+        grid-column: 1;
+        grid-row: 1 / 4;
+
+        flex-direction: column-reverse;
+        justify-content: flex-end;
+        gap: 16px;
+        padding: 32px 20px;
+
+        text-align: center;
+        background-color: #eff6ff;
+        border: 1px solid #dbeafe;
+        border-bottom: 1px solid #dbeafe;
+        border-radius: 16px;
+    }
+
+    .student-icon {
+        width: 88px;
+        height: 88px;
+        background-color: #ffffff;
+    }
+
+    .student-icon.is-admin {
+        background-color: #fffbeb;
+    }
+
+    .student-icon svg {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* 左下：ログアウト */
+    .logout-form {
+        grid-column: 1;
+        grid-row: 4;
+        margin-top: 16px;
+        padding-top: 0;
+        border-top: none;
+    }
+
+    /* 右：タイトル・メッセージ・フォーム */
+    .setting-title {
+        grid-column: 2;
+        grid-row: 1;
+        margin: 0 0 24px;
+        font-size: 22px;
+    }
+
+    .form-message {
+        grid-column: 2;
+        grid-row: 2;
+        margin-bottom: 24px;
+    }
+
+    .setting-form {
+        grid-column: 2;
+        grid-row: 3 / 5;
+    }
+
+    /* 名前とメールアドレスなどは横に広くなりすぎないようにする */
+    .setting-form .form-group,
+    .setting-form .password-section {
+        max-width: 560px;
+    }
+
+    .setting-actions {
+        max-width: 560px;
+    }
+}
+

@@ -1,0 +1,42 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>yom yom | ログアウト</title>
+    <link rel="stylesheet" href="{% static 'css/phone/logged_out.css' %}">
+</head>
+<body>
+
+<main class="logout-page">
+    <div class="logout-container">
+
+        <div class="logout-header">
+            <h1>yom yom</h1>
+            <p>図書管理システム</p>
+        </div>
+
+        <div class="logout-card">
+
+            <div class="logout-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></div>
+
+            <h2>ログアウトしました</h2>
+
+            <p class="logout-message">
+                ご利用ありがとうございました。<br>
+                またのご利用をお待ちしています。
+            </p>
+
+            <a href="{% url 'phone:login' %}" class="login-button">
+                ログイン画面へ
+            </a>
+
+        </div>
+
+    </div>
+</main>
+
+</body>
+</html>

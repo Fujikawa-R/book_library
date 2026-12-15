@@ -1,0 +1,357 @@
+{% extends "manager_base.html" %}
+
+{% block title %}図書詳細{% endblock title %}
+
+{% block style %}
+<style>
+  .copies-group { max-width: 220px; }
+  .borrower-table tbody tr { cursor: pointer; }
+  .tag-panel { background: #dcdcdc; }
+  .tag-row { background: #fff; }
+  .tag-grid {
+    display: grid;
+    grid-template-columns: 2rem minmax(5rem, 1fr) minmax(8rem, 1.5fr) auto;
+    align-items: center;
+    column-gap: .75rem;
+  }
+  .tag-grid-head { font-size: .9rem; }
+  /* タグ名を押してもチェックできることが分かるようにする */
+  .tag-name-label { cursor: pointer; user-select: none; }
+  @media (max-width: 575.98px) {
+    .tag-grid {
+      grid-template-columns: 2rem 1fr;
+      row-gap: .5rem;
+    }
+    .tag-grid .tag-new,
+    .tag-grid .tag-actions { grid-column: 2 / -1; }
+    .tag-grid-head .tag-new { display: none; }
+  }
+</style>
+{% endblock style %}
+
+{% block content %}
+<main class="page-container">
+  <div class="page-header">
+    <h1 class="page-title"><i class="bi bi-book"></i>図書詳細</h1>
+    <a href="{% url 'manager:book_list' %}" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i>一覧に戻る
+    </a>
+  </div>
+
+  <form method="post" id="book-form">
+    {% csrf_token %}
+
+    {# 削除ボタン（右上） #}
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <small class="text-body-tertiary user-select-all">ISBN: {{ book.isbn }}</small>
+      {% if book.is_suspended %}
+      <button type="button" class="btn btn-success btn-sm"
+              data-bs-toggle="modal" data-bs-target="#suspendBookModal">
+        <i class="bi bi-play-circle"></i> 貸出再開
+      </button>
+      {% else %}
+      <button type="button" class="btn btn-danger btn-sm"
+              data-bs-toggle="modal" data-bs-target="#suspendBookModal">
+        <i class="bi bi-slash-circle"></i> 貸出停止
+      </button>
+      {% endif %}
+    </div>
+
+    {# タイトル・著者名 #}
+    <div class="mb-3">
+      <label for="id_title" class="form-label mb-1">タイトル</label>
+      <input type="text" class="form-control form-control-lg book-field" id="id_title"
+             name="title" value="{{ book.title }}" required>
+    </div>
+    <div class="mb-3">
+      <label for="id_author" class="form-label mb-1">著者名</label>
+      <input type="text" class="form-control form-control-lg book-field" id="id_author"
+             name="author" value="{{ book.author }}" required>
+    </div>
+    <div class="mb-4">
+      <label for="id_total_copies" class="form-label mb-1">冊数</label>
+      <div class="input-group input-group-lg copies-group">
+        <input type="number" class="form-control book-field" id="id_total_copies"
+               name="total_copies" value="{{ book.total_copies }}" min="0" required>
+        <span class="input-group-text">冊</span>
+      </div>
+      <div class="form-text">
+        {% if current_rentals %}
+        うち <a href="#current-rentals">{{ current_rentals|length }}冊が貸出中</a>
+        {% else %}
+        貸出中の本はありません
+        {% endif %}
+      </div>
+    </div>
+    <div class="mb-4">
+      <label for="id_shelf" class="form-label mb-1">本棚</label>
+      <input type="text" class="form-control form-control-lg book-field" id="id_shelf"
+             name="shelf" value="{{ book.shelf }}" maxlength="50" placeholder="例: A-3">
+    </div>
+
+    {# 概要（openBD から取得するか、手で入力する） #}
+    <div class="mb-4">
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <label for="id_description" class="form-label mb-0">概要</label>
+        <button type="button" id="fetch-description-btn" class="btn btn-outline-primary btn-sm ms-auto">
+          <i class="bi bi-cloud-download"></i> openBDから取得
+        </button>
+      </div>
+      <textarea class="form-control book-field" id="id_description" name="description" rows="5"
+                maxlength="2000"
+                placeholder="概要は登録されていません。入力するか「openBDから取得」を押してください。">{{ book.description }}</textarea>
+      <div id="description-status" class="form-text"></div>
+    </div>
+
+    {# タグ一覧 #}
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <h2 class="h6 mb-0 me-2">タグ一覧</h2>
+      {% comment %} <button type="submit" name="action" value="bulk_edit"
+              class="btn btn-secondary btn-sm needs-edit" disabled>一括編集</button> {% endcomment %}
+      <button type="submit" name="action" value="bulk_delete"
+              class="btn btn-secondary btn-sm"
+              onclick="return confirm('選択したタグをすべて削除します。よろしいですか？');">一括削除</button>
+      <button type="button" id="add-tag-row-btn" class="btn btn-primary btn-sm ms-auto">
+        <i class="bi bi-plus-lg"></i> タグを追加
+      </button>
+    </div>
+
+    <div class="tag-panel rounded p-3 mb-4">
+      <div class="tag-grid tag-grid-head px-3 pb-2">
+        <div>
+          <input class="form-check-input" type="checkbox" id="select-all"
+                 aria-label="すべてのタグを選択">
+        </div>
+        <div>タグ名</div>
+        <div class="tag-new">新しいタグ名</div>
+        <div class="tag-actions-head"></div>
+      </div>
+
+      <div class="d-grid gap-2" id="tag-list">
+        {% for tag in tags %}
+        <div class="tag-row tag-grid border rounded px-3 py-2">
+          <div>
+            <input class="form-check-input tag-check" type="checkbox"
+                   name="selected_tags" value="{{ tag.pk }}"
+                   id="tag-check-{{ tag.pk }}">
+          </div>
+          {# タグ名を押してもチェックできるように label にする #}
+          <label class="tag-name-label text-break" for="tag-check-{{ tag.pk }}">{{ tag.name }}</label>
+          <div class="tag-new">
+            <input type="text" class="form-control form-control-sm tag-name-field"
+                   name="new_name_{{ tag.pk }}" value="{{ tag.name }}"
+                   aria-label="{{ tag.name }}の新しいタグ名">
+          </div>
+          <div class="tag-actions d-flex gap-1">
+            {% comment %} <button type="submit" name="edit_tag" value="{{ tag.pk }}"
+                    class="btn btn-outline-primary btn-sm needs-edit" disabled>編集</button> {% endcomment %}
+            <button type="submit" name="delete_tag" value="{{ tag.pk }}"
+                    class="btn btn-outline-danger btn-sm"
+                    onclick="return confirm('タグ「{{ tag.name|escapejs }}」を削除します。よろしいですか？');">削除</button>
+          </div>
+        </div>
+        {% empty %}
+
+        <div class="tag-row tag-grid border rounded px-3 py-3 text-muted">
+          <div></div>
+          <div class="text-center">タグは登録されていません</div>
+          <div></div>
+          <div></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# 追加用の空タグ行（「タグを追加」で複製される） #}
+    <template id="new-tag-template">
+      <div class="tag-row tag-grid border rounded px-3 py-2 new-tag-row">
+        <div></div>
+        <div class="text-muted">新規</div>
+        <div class="tag-new">
+          <input type="text" class="form-control form-control-sm"
+                 name="add_tag_name" placeholder="新しいタグ名"
+                 aria-label="追加するタグ名">
+        </div>
+        <div class="tag-actions d-flex gap-1">
+          <button type="button" class="btn btn-outline-secondary btn-sm remove-new-tag">取消</button>
+        </div>
+      </div>
+    </template>
+
+    {# 下部ボタン #}
+    <div class="d-flex justify-content-end">
+      <button type="submit" name="action" value="save"
+              class="btn btn-primary btn-lg px-5 fw-bold shadow-sm">
+        <i class="bi bi-check-lg"></i> 保存
+      </button>
+    </div>
+
+    {# 貸出停止の確認モーダル #}
+    <div class="modal fade" id="suspendBookModal" tabindex="-1"
+         aria-labelledby="suspendBookModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title fs-5" id="suspendBookModalLabel">{% if book.is_suspended %}貸出を再開{% else %}貸出を停止{% endif %}</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
+          </div>
+          <div class="modal-body">
+            {% if book.is_suspended %}
+            「{{ book.title }}」の貸出を再開します。よろしいですか？
+            {% else %}
+            「{{ book.title }}」の貸出を停止します。図書のデータは残ります。よろしいですか？
+            {% endif %}
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">キャンセル</button>
+            {% if book.is_suspended %}
+            <button type="submit" name="action" value="resume_book"
+                    class="btn btn-success">貸出を再開する</button>
+            {% else %}
+            <button type="submit" name="action" value="suspend_book"
+                    class="btn btn-danger">貸出を停止する</button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  {# 今この本を借りている生徒。行を押すと貸出詳細へ #}
+  <section id="current-rentals" class="mt-5">
+    <h2 class="h6 mb-2 d-flex align-items-center gap-2">
+      貸出中の生徒
+      <span class="badge rounded-pill text-bg-primary">{{ current_rentals|length }} / {{ book.total_copies }}冊</span>
+    </h2>
+
+    {% if current_rentals %}
+    <div class="table-responsive">
+      <table class="table table-hover align-middle borrower-table mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">生徒</th>
+            <th scope="col">学籍番号</th>
+            <th scope="col" class="d-none d-md-table-cell">学科</th>
+            <th scope="col">貸出日</th>
+            <th scope="col">返却期限</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rental in current_rentals %}
+          <tr class="position-relative">
+            <td>
+              <a href="{% url 'manager:rental_detail' rental_id=rental.id %}"
+                 class="stretched-link text-reset fw-semibold text-decoration-none">{{ rental.student.user.name }}</a>
+            </td>
+            <td class="font-monospace">{{ rental.student.student_no }}</td>
+            <td class="d-none d-md-table-cell">{{ rental.student.department|default:"—" }}</td>
+            <td>{{ rental.checkout_at|date:"Y/n/j" }}</td>
+            <td class="text-nowrap">
+              {{ rental.due_date|date:"Y/n/j" }}
+              {% if rental.days_left < 0 %}
+              <span class="badge text-bg-danger ms-1">{{ rental.overdue_days }}日超過</span>
+              {% elif rental.days_left == 0 %}
+              <span class="badge text-bg-warning ms-1">今日まで</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-text">行を押すと貸出詳細を開きます。</div>
+    {% else %}
+    <div class="alert alert-light border mb-0">今この本を借りている生徒はいません。</div>
+    {% endif %}
+  </section>
+</main>
+
+<script>
+  // Enterで別の送信ボタン（一括削除など）が押されないようにする
+  (function () {
+    document.querySelectorAll('.book-field, .tag-name-field').forEach(function (f) {
+      f.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && f.tagName !== 'TEXTAREA') e.preventDefault();  // 概要の欄は改行できるように
+      });
+    });
+  })();
+</script>
+<script>
+  // 概要を openBD から取得して入れる
+  (function () {
+    var btn = document.getElementById('fetch-description-btn');
+    var area = document.getElementById('id_description');
+    var status = document.getElementById('description-status');
+    if (!btn) return;
+
+    function pickDescription(record) {
+      var texts = (record.onix && record.onix.CollateralDetail && record.onix.CollateralDetail.TextContent) || [];
+      var byType = function (type) { return texts.find(function (t) { return t.TextType === type && t.Text; }); };
+      var found = byType('03') || byType('02');  // 内容紹介 → 短い説明（04=目次 などは使わない）
+      return found ? found.Text.trim() : '';
+    }
+
+    btn.addEventListener('click', function () {
+      if (area.value.trim() && !confirm('入力されている概要を、openBDの内容に置き換えます。よろしいですか？')) return;
+      btn.disabled = true;
+      status.textContent = '取得しています…';
+      fetch('https://api.openbd.jp/v1/get?isbn={{ book.isbn|urlencode }}')
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var text = data && data[0] ? pickDescription(data[0]) : '';
+          if (text) {
+            area.value = text.slice(0, 2000);
+            status.textContent = 'openBDから取得しました。「保存」を押すと登録されます。';
+          } else {
+            status.textContent = 'openBDに概要がありませんでした。手で入力してください。';
+            area.focus();
+          }
+        })
+        .catch(function () {
+          status.textContent = '取得できませんでした（ネットにつながっていない可能性があります）。手で入力してください。';
+        })
+        .finally(function () { btn.disabled = false; });
+    });
+  })();
+</script>
+<script>
+  // 「タグを追加」で空のタグ行を末尾に追加する
+  (function () {
+    var btn = document.getElementById('add-tag-row-btn');
+    var list = document.getElementById('tag-list');
+    var tpl = document.getElementById('new-tag-template');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var row = tpl.content.firstElementChild.cloneNode(true);
+      list.appendChild(row);
+      row.querySelector('input').focus();
+    });
+    list.addEventListener('click', function (e) {
+      var rm = e.target.closest('.remove-new-tag');
+      if (rm) rm.closest('.new-tag-row').remove();
+    });
+    // 新規行でEnterを押したときに、先頭の別ボタンが送信されないようにする
+    list.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.name === 'add_tag_name') {
+        e.preventDefault();
+        btn.click();
+      }
+    });
+  })();
+</script>
+<script>
+  (function () {
+    var all = document.getElementById('select-all');
+    var checks = document.querySelectorAll('.tag-check');
+    if (!all) return;
+    all.addEventListener('change', function () {
+      checks.forEach(function (c) { c.checked = all.checked; });
+    });
+    checks.forEach(function (c) {
+      c.addEventListener('change', function () {
+        all.checked = Array.prototype.every.call(checks, function (x) { return x.checked; });
+      });
+    });
+  })();
+</script>
+{% endblock content %}

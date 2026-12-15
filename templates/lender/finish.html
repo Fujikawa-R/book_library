@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% if mode == 'return' %}返却完了{% else %}貸出完了{% endif %}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      background: #fff;
+      color: #000;
+    }
+
+    .finish {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .finish__message {
+      font-size: 1.5rem;
+      line-height: 1.4;
+      font-weight: 500;
+    }
+
+    /* 返却時の評価のお願い */
+    .finish__rate {
+      margin-top: 2rem;
+      font-size: 1.1rem;
+    }
+
+    .finish__ok {
+      margin-top: 1.5rem;
+      padding: 0.5rem 2.5rem;
+      font-size: 1rem;
+      border: 1px solid #000;
+      background: #000;
+      color: #fff;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .finish__note {
+      margin-top: 3rem;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="finish">
+    {% if mode == 'return' %}
+      <p class="finish__message">
+        返却が完了しました<br>
+        ご利用ありがとうございます
+      </p>
+      <p class="finish__rate">返却した本の評価をお願いします</p>
+      <button id="rate_ok" type="button" class="finish__ok">OK</button>
+      <p class="finish__note"><span id="sec">5</span>秒後に待機画面に戻ります</p>
+    {% else %}
+      <p class="finish__message">
+        貸出が完了しました<br>
+        ご利用ありがとうございます
+      </p>
+      <p class="finish__note"><span id="sec">5</span>秒後に待機画面に戻ります</p>
+    {% endif %}
+  </main>
+
+  <script>
+    const STANDBY_URL = "{% url 'lender:standby' %}";
+    let moved = false;
+
+    function goStandby() {
+      if (moved) return;
+      moved = true;
+      location.href = STANDBY_URL;
+    }
+
+    {% if mode == 'return' %}
+      let remain = 5;   // 返却時: OKまたは5秒経過で待機画面へ
+      const okBtn = document.getElementById("rate_ok");
+      okBtn.onclick = goStandby;
+      okBtn.focus();
+    {% else %}
+      let remain = 5;    // 貸出時: 5秒経過で待機画面へ
+    {% endif %}
+
+    const secEl = document.getElementById("sec");
+    setInterval(() => {
+      remain -= 1;
+      secEl.textContent = Math.max(remain, 0);
+      if (remain <= 0) goStandby();
+    }, 1000);
+  </script>
+</body>
+</html>

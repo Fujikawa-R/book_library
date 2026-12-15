@@ -1,0 +1,174 @@
+@charset "UTF-8";
+
+@charset "UTF-8";
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    background-color: #f8faf9;
+    color: #222;
+}
+
+/* リンクの下線は全画面で消す（下線が必要なところだけ個別に付ける） */
+a {
+    text-decoration: none;
+}
+
+/* メインコンテンツ */
+main {
+    min-height: 100vh;
+    padding-bottom: 100px;
+}
+
+/* フッター */
+.phone-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 76px;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+
+    background-color: #ffffff;
+    border-top: 1px solid #e5e7eb;
+    box-shadow: 0 -3px 15px rgba(0, 0, 0, 0.05);
+
+    padding: 6px 10px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    height: calc(76px + env(safe-area-inset-bottom));
+
+    z-index: 1000;
+
+    /* マイページなど Bootstrap を読み込む画面でも同じ文字・幅になるよう、フォントを固定する */
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    line-height: normal;
+}
+
+/* メニューボタン */
+.footer-item {
+    flex: 1;
+    height: 60px;
+    max-width: 150px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    color: var(--bs-secondary-color, #6c757d);
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 500;
+
+    border-radius: 14px;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+/* アイコン */
+.footer-item svg {
+    width: 25px;
+    height: 25px;
+}
+
+/* 選択中 */
+.footer-item.active {
+    background-color: var(--bs-primary-bg-subtle, #cfe2ff);
+    color: var(--bs-primary, #0d6efd);
+    font-weight: bold;
+}
+
+/* タップしたとき */
+.footer-item:active {
+    background-color: #b6d4fe;
+}
+
+/* キーボード操作 */
+.footer-item:focus-visible {
+    outline: 2px solid var(--bs-primary, #0d6efd);
+    outline-offset: 2px;
+}
+
+/* 書籍カードのリンク装飾を完全に削除 */
+.book-search .book-list a.book-card-link,
+.book-search .book-list a.book-card-link:link,
+.book-search .book-list a.book-card-link:visited,
+.book-search .book-list a.book-card-link:hover,
+.book-search .book-list a.book-card-link:active,
+.book-search .book-list a.book-card-link *,
+.book-search .book-list a.book-card-link *::before,
+.book-search .book-list a.book-card-link *::after {
+    text-decoration: none !important;
+    text-decoration-line: none !important;
+}
+
+/* リンク自体の文字色を維持 */
+.book-search .book-list a.book-card-link {
+    color: inherit !important;
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   下部フッターを上部ヘッダーナビにする
+========================= */
+@media (min-width: 768px) {
+    body {
+        padding-top: 64px;
+    }
+
+    .phone-footer {
+        top: 0;
+        bottom: auto;
+        height: 64px;
+
+        /* メニューは右寄せ */
+        justify-content: flex-end;
+        gap: 8px;
+
+        border-top: none;
+        border-bottom: 1px solid #e5e7eb;
+        box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+
+        /* 中身は最大1100pxで中央に寄せる */
+        padding: 0 max(24px, calc((100% - 1100px) / 2));
+    }
+
+    .footer-item {
+        flex: 0 0 auto;
+        flex-direction: row;
+        gap: 8px;
+        height: 44px;
+        max-width: none;
+        padding: 0 16px;
+        font-size: 14px;
+        border-radius: 10px;
+    }
+
+    .footer-item svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    /* マウスを乗せたとき */
+    .footer-item:hover {
+        background-color: #eff6ff;
+        color: #2563eb;
+    }
+
+    .footer-item.active:hover {
+        background-color: var(--bs-primary-bg-subtle, #cfe2ff);
+    }
+
+    /* 下にフッターが無いので下の余白を減らす */
+    main {
+        min-height: calc(100vh - 64px);
+        padding-bottom: 48px;
+    }
+}

@@ -1,0 +1,348 @@
+
+{% extends "phone_base.html" %}
+{% load static %}
+
+{% block title %}図書検索{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=6">
+{% endblock %}
+
+{% block content %}
+
+<main class="book-search">
+    <div class="search-content">
+
+        <!-- 検索条件（PCでは左側の列） -->
+        <aside class="search-side is-folded" id="search-side">
+
+        <!-- スマホ・タブレットで検索条件をまとめて畳むボタン（PCでは出さない）。
+             最初は畳んだ状態で表示する（並び替えは畳まない） -->
+        <button type="button" class="search-side-toggle" id="search-side-toggle"
+                aria-controls="search-side" aria-expanded="false">
+            <span class="search-side-toggle-label">検索条件を開く</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 15 6-6 6 6"></path>
+            </svg>
+        </button>
+
+        <!-- 検索フォーム -->
+        <form class="search-form" method="get">
+            <div class="search-row">
+                <div class="search-input-wrapper">
+                    <svg viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-4-4"></path>
+                    </svg>
+
+                    <input
+                        type="search"
+                        id="search-input"
+                        name="q"
+                        placeholder="タイトル・著者名・タグ・ISBNで検索"
+                        aria-label="タイトル・著者名・タグ・ISBNで検索"
+                        value="{{ query }}"
+                        >
+                    </div>
+                    
+                    <button type="submit" class="search-submit">
+                        検索
+            </button>
+        </div>
+        
+        <!-- バーコード（ISBN）をスキャンして検索 -->
+        <a href="{% url 'phone:isbn_scan' %}" class="isbn-button">
+            <span>▣</span>
+            バーコードをスキャン
+        </a>
+        <!-- タグで絞り込み（図書詳細の口コミのタグ選択と同じ形。複数選ぶと全部付いている本だけ） -->
+            {% if tag_choices %}
+            <div class="search-tags">
+                <div class="search-tags-head">
+                    <span class="data-label">
+                        タグで絞り込み{% if selected_tag_ids %}（{{ selected_tag_ids|length }}個選択中）{% endif %}
+                    </span>
+                    {% if selected_tag_ids %}
+                        <a href="?{% if query %}q={{ query|urlencode }}&{% endif %}sort={{ sort|urlencode }}" class="tag-clear-link">選択を解除</a>
+                    {% endif %}
+                </div>
+
+                <!-- タグの絞り込み（送信しないので name なし） -->
+                <input type="search" class="tag-search-input" id="tag-search"
+                       placeholder="タグを検索" aria-label="タグを検索" autocomplete="off">
+
+                <!-- タグ一覧（範囲が大きいときは折りたたむ） -->
+                <div class="tag-input is-collapsed" id="tag-list">
+                    {% for tag in tag_choices %}
+                        <span class="tag-chip" data-name="{{ tag.name|lower }}">
+                            <input type="checkbox" name="tags" value="{{ tag.pk }}" id="tag-{{ tag.pk }}"
+                                   {% if tag.pk in selected_tag_ids %}checked{% endif %}>
+                            <label for="tag-{{ tag.pk }}">#{{ tag.name }}</label>
+                        </span>
+                    {% endfor %}
+                </div>
+                <p class="tag-search-empty" id="tag-search-empty" hidden>該当するタグがありません</p>
+                <button type="button" class="tag-toggle-btn" id="tag-toggle" hidden>すべて表示</button>
+            </div>
+            {% endif %}
+
+            <input type="hidden" name="sort" value="{{ sort }}">
+        </form>
+
+
+        <!-- 並び替え -->
+        <div class="filter-area">
+            <a href="?{{ search_params }}&sort=rating"
+               class="filter-btn {% if sort == 'rating' %}active{% endif %}">
+                評価順
+            </a>
+
+            <a href="?{{ search_params }}&sort=stock"
+               class="filter-btn {% if sort == 'stock' %}active{% endif %}">
+                冊数順
+            </a>
+        </div>
+
+        </aside>
+
+        <!-- 検索結果（PCでは右側の列） -->
+        <div class="search-results">
+
+        <!-- 検索結果 -->
+        <div class="result-header">
+            <h2>
+                {% if selected_tag_names %}{% for name in selected_tag_names %}#{{ name }} {% endfor %}の本
+                {% elif tag_query %}#{{ tag_query }} の本
+                {% else %}検索結果{% endif %}
+            </h2>
+            <span>{{ books|length }}冊の本</span>
+        </div>
+
+        <!-- 書籍一覧 -->
+        <section class="book-list">
+
+            {% for book in books %}
+
+            <!-- ISBNがある場合はリンクを設定 -->
+            {% if book.isbn %}
+                <a href="{% url 'phone:book_detail' book.isbn %}"
+                   class="book-card-link">
+            {% else %}
+                <div class="book-card-link no-link">
+            {% endif %}
+
+                <!-- 書籍カード -->
+                <article class="book-card">
+
+                    <!-- 表紙（図書詳細と同じく openBD の画像。なければ「BOOK」の絵を出す） -->
+                    <div class="book-cover">
+                        {% if book.isbn %}
+                            <img src="https://cover.openbd.jp/{{ book.isbn }}.jpg" alt="" loading="lazy"
+                                 onerror="this.remove();">
+                        {% endif %}
+                        <span><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"></path><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"></path></svg></span>
+                        <small>BOOK</small>
+                    </div>
+
+                    <!-- 書籍情報 -->
+                    <div class="book-info">
+
+                        <h3>{{ book.title }}</h3>
+
+                        <!-- 概要は2行まで。長いときは「全て表示」で全文を出す -->
+                        {% if book.description %}
+                            <p class="book-description is-clamped">{{ book.description }}</p>
+                            <button type="button" class="description-toggle" hidden>全て表示</button>
+                        {% else %}
+                            <p class="book-description is-empty">概要なし</p>
+                        {% endif %}
+                        <!-- 評価 -->
+                        <div class="book-rating">
+                            <span class="star">★</span>
+                            <span>{{ book.rating|default_if_none:"未評価" }}</span>
+                        </div>
+
+                        <!-- 在庫 -->
+                        <div class="book-bottom">
+
+                            {% if book.stock > 0 %}
+                                <span class="stock available">
+                                    在庫あり {{ book.stock }}冊
+                                </span>
+                            {% else %}
+                                <span class="stock unavailable">
+                                    貸出中
+                                </span>
+                            {% endif %}
+
+                            <span class="arrow">›</span>
+
+                        </div>
+
+                    </div>
+
+                </article>
+
+            <!-- 開始タグに合わせて閉じる -->
+            {% if book.isbn %}
+                </a>
+            {% else %}
+                </div>
+            {% endif %}
+
+            {% empty %}
+
+            <div class="no-results">
+                <p>該当する本が見つかりませんでした。</p>
+            </div>
+
+            {% endfor %}
+
+        </section>
+
+        </div>
+
+    </div>
+</main>
+
+<script>
+    // 概要が2行に収まらない本だけ「全て表示」を出す。
+    // カードはリンクなので、ボタンを押したときは詳細画面に移らないようにする
+    document.querySelectorAll(".description-toggle").forEach(function (button) {
+        const text = button.previousElementSibling;
+        if (text.scrollHeight > text.clientHeight + 1) button.hidden = false;
+
+        button.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            const clamped = text.classList.toggle("is-clamped");
+            button.textContent = clamped ? "全て表示" : "閉じる";
+        });
+    });
+
+    // タグの絞り込み検索と、範囲が大きいタグ一覧の折りたたみ（図書詳細の口コミのタグ選択と同じ動き）
+    (function () {
+        const list = document.getElementById("tag-list");
+        if (!list) return;
+
+        const search = document.getElementById("tag-search");
+        const toggle = document.getElementById("tag-toggle");
+        const empty = document.getElementById("tag-search-empty");
+        const chips = Array.from(list.querySelectorAll(".tag-chip"));
+        let expanded = false;
+        // PC（左に検索条件が出る幅）ではタグを最初から全部表示し、「すべて表示」は出さない
+        const pcQuery = window.matchMedia("(min-width: 1024px)");
+
+        // 選択済みのタグを先頭に並べる（折りたたんでも見えるように）
+        chips.filter(function (c) { return c.querySelector("input").checked; })
+             .reverse()
+             .forEach(function (c) { list.prepend(c); });
+
+        function collapsedHeight() {
+            return parseFloat(getComputedStyle(list).getPropertyValue("--collapsed-height")) || 0;
+        }
+
+        function update() {
+            const q = search.value.trim().toLowerCase();
+            let shown = 0;
+            chips.forEach(function (chip) {
+                const hit = !q || chip.dataset.name.includes(q);
+                chip.hidden = !hit;
+                if (hit) shown++;
+            });
+            empty.hidden = shown > 0;
+
+            // 一度広げて本来の高さを測り、はみ出すときだけ折りたたむ（検索中は全件表示）
+            list.classList.remove("is-collapsed");
+            const overflowing = list.scrollHeight > collapsedHeight() + 1;
+            list.classList.toggle("is-collapsed", !pcQuery.matches && !q && !expanded && overflowing);
+
+            toggle.hidden = pcQuery.matches || !!q || !overflowing;
+            toggle.textContent = expanded ? "閉じる" : "すべて表示（" + chips.length + "件）";
+        }
+
+        search.addEventListener("input", update);
+        // タグ検索欄で Enter を押しても検索を実行しない（タグを探しているだけなので）
+        search.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") e.preventDefault();
+        });
+        toggle.addEventListener("click", function () {
+            expanded = !expanded;
+            update();
+        });
+        // スマホ幅とPC幅を行き来したときに表示を切り替える
+        pcQuery.addEventListener("change", update);
+
+        update();
+    })();
+
+    // スマホ・タブレットで検索条件をまとめて畳む／開く（最初は畳んだ状態）
+    // （開いたかどうかはこのタブの間だけ覚えておき、検索し直しても同じ状態で表示する）
+    (function () {
+        const side = document.getElementById("search-side");
+        const toggle = document.getElementById("search-side-toggle");
+        if (!side || !toggle) return;
+
+        const label = toggle.querySelector(".search-side-toggle-label");
+        const KEY = "bookSearchFolded";
+
+        function setFolded(folded) {
+            side.classList.toggle("is-folded", folded);
+            toggle.setAttribute("aria-expanded", String(!folded));
+            label.textContent = folded ? "検索条件を開く" : "検索条件を閉じる";
+            try { sessionStorage.setItem(KEY, folded ? "1" : "0"); } catch (e) {}
+        }
+
+        let initial = true;
+        try { initial = sessionStorage.getItem(KEY) !== "0"; } catch (e) {}
+        setFolded(initial);
+
+        toggle.addEventListener("click", function () {
+            setFolded(!side.classList.contains("is-folded"));
+        });
+    })();
+
+    // 検索欄のプレースホルダーが見切れないように、入力欄の幅に収まる一番長い文言を使う
+    // （画面幅が変わったときも選び直す。読み上げ用の aria-label は常に全文）
+    (function () {
+        const input = document.getElementById("search-input");
+        if (!input) return;
+
+        const candidates = [
+            "タイトル・著者名・タグ・ISBNで検索",
+            "タイトル・著者・タグ・ISBN",
+            "タイトル・著者・ISBN",
+            "キーワードで検索",
+            "検索",
+        ];
+        const ctx = document.createElement("canvas").getContext("2d");
+
+        function fit() {
+            const style = getComputedStyle(input);
+            const available = input.clientWidth
+                - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            if (available <= 0) return;
+            ctx.font = style.font;
+            const text = candidates.find(function (c) {
+                return ctx.measureText(c).width <= available;
+            }) || candidates[candidates.length - 1];
+            input.placeholder = text;
+        }
+
+        window.addEventListener("resize", fit);
+        if (document.fonts) document.fonts.ready.then(fit);
+        fit();
+    })();
+
+    // スキャン画面の「ISBN を手で入力」から来たとき（#isbn）は検索欄にカーソルを置く
+    // （タイトル・著者名でも探せるよう、キーボードや入力内容は制限しない）
+    document.addEventListener("DOMContentLoaded", function () {
+        if (location.hash !== "#isbn") return;
+
+        document.getElementById("search-input").focus();
+    });
+</script>
+
+{% endblock %}

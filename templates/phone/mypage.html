@@ -1,0 +1,171 @@
+{% extends "phone_base.html" %}
+{% load django_bootstrap5 %}
+
+{% block title %}マイページ{% endblock %}
+
+{% block extra_css %}
+{% bootstrap_css %}
+<style>
+    .qr-box {
+        width: 168px;
+        height: 168px;
+    }
+    .qr-box svg {
+        width: 100%;
+        height: 100%;
+    }
+
+    /* セクション見出しの左の縦線 */
+    .section-title {
+        border-left: 5px solid var(--bs-primary);
+        padding-left: .6rem;
+    }
+
+    /* 貸出カード：左端の色で状態が分かるようにする */
+    .rental-card {
+        border-left: 6px solid var(--bs-primary) !important;
+        transition: transform .1s;
+    }
+    .rental-card:active {
+        transform: scale(.98);
+    }
+    .rental-card.is-warning { border-left-color: var(--bs-warning) !important; }
+    .rental-card.is-danger  { border-left-color: var(--bs-danger) !important; }
+    .rental-card.is-past    { border-left-color: var(--bs-secondary-bg) !important; }
+
+    .countdown {
+        min-width: 4.8rem;
+    }
+
+    .mypage.container {
+        max-width: 480px;
+    }
+
+    /* PCレイアウト（768px以上）：左に学籍番号・QR、右に貸出一覧の2列 */
+    @media (min-width: 768px) {
+        .mypage.container {
+            max-width: 1100px;
+            padding: 32px 24px 0;
+            display: grid;
+            grid-template-columns: 340px minmax(0, 1fr);
+            column-gap: 32px;
+            align-items: start;
+        }
+        .mypage > .student-card {
+            grid-row: 1 / span 2;
+            position: sticky;
+            top: 88px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="mypage container pt-4">
+
+    <!-- 学籍番号・QRコード -->
+    <section class="student-card card border-0 rounded-4 shadow text-bg-primary bg-gradient mb-5">
+        <div class="card-body p-4">
+            <p class="small text-white-50 mb-0">学籍番号</p>
+            <h1 class="h2 fw-bold mb-0 font-monospace">{{ student.student_no }}</h1>
+            <p class="mb-3">{{ student.user.name }}</p>
+
+            <div class="qr-box mx-auto bg-white p-2 rounded-3 shadow-sm">
+                {{ qr_svg|safe }}
+            </div>
+            <p class="small text-center mt-3 mb-0">
+                貸出・返却のときにこのQRコードを読み取ってください
+            </p>
+            <p class="small text-center mt-3 mb-0">
+                このQRコードは今日（{% now "n月j日" %}）だけ使えます
+            </p>
+        </div>
+    </section>
+
+    <!-- 現在借りている本 -->
+    <section class="mb-5">
+        <h2 class="section-title h5 fw-bold mb-2 d-flex align-items-center gap-2">
+            現在借りている本
+            <span class="badge rounded-pill text-bg-primary">{{ current_rentals|length }} / {{ max_loans }}冊</span>
+        </h2>
+
+        <!-- 同時に借りられる冊数（システム設定で変わる） -->
+        <p class="loan-limit small mb-3 d-flex align-items-center gap-1 {% if loans_left %}text-body-secondary{% else %}text-danger-emphasis{% endif %}">
+            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>
+            {% if loans_left %}
+                同時に{{ max_loans }}冊まで借りられます（あと{{ loans_left }}冊）
+            {% else %}
+                同時に借りられるのは{{ max_loans }}冊までです。返却すると新しく借りられます
+            {% endif %}
+        </p>
+
+        {% for rental in current_rentals %}
+            <a href="{% url 'phone:book_detail' rental.book.isbn %}" class="text-reset text-decoration-none">
+                <div class="card rental-card {{ rental.level }} border-0 rounded-3 shadow-sm mb-3">
+                    <div class="card-body py-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <h3 class="h6 fs-5 fw-bold mb-0 text-break">{{ rental.book.title }}</h3>
+
+                            <!-- 返却期限までの残り -->
+                            <div class="countdown text-center flex-shrink-0 rounded-3 px-2 py-1 lh-sm
+                                {% if rental.level == 'is-danger' %}bg-danger-subtle text-danger-emphasis
+                                {% elif rental.level == 'is-warning' %}bg-warning-subtle text-warning-emphasis
+                                {% else %}bg-primary-subtle text-primary-emphasis{% endif %}">
+                                {% if rental.days_left < 0 %}
+                                    <small class="d-block">延滞中</small>
+                                    <span class="fw-bold">{{ rental.overdue_days }}日超過</span>
+                                {% elif rental.days_left == 0 %}
+                                    <small class="d-block">返却日</small>
+                                    <span class="fw-bold">今日</span>
+                                {% else %}
+                                    <small class="d-block">返却期限まで</small>
+                                    <span class="fw-bold">{{ rental.days_left }}日</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between small text-body-secondary">
+                            <span>貸出日 {{ rental.checkout_at|date:"Y/m/d" }}</span>
+                            <span>返却日 <span class="fw-semibold text-body">{{ rental.due_date|date:"Y/m/d" }}</span></span>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        {% empty %}
+            <div class="alert alert-primary border-0 small mb-0">
+                現在借りている本はありません。「探す」から本を探してみましょう！
+            </div>
+        {% endfor %}
+    </section>
+
+    <!-- 今まで借りた本 -->
+    <section class="mb-4">
+        <h2 class="section-title h5 fw-bold mb-3 d-flex align-items-center gap-2">
+            今まで借りた本
+            <span class="badge rounded-pill text-bg-secondary">{{ past_rentals|length }}</span>
+        </h2>
+
+        {% for rental in past_rentals %}
+            <a href="{% url 'phone:book_detail' rental.book.isbn %}" class="text-reset text-decoration-none">
+                <div class="card rental-card is-past border-0 rounded-3 shadow-sm mb-3">
+                    <div class="card-body py-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <h3 class="h6 fs-5 fw-bold mb-0 text-break">{{ rental.book.title }}</h3>
+                            <span class="badge rounded-pill bg-info-subtle text-info-emphasis flex-shrink-0">返却済み</span>
+                        </div>
+                        <div class="d-flex justify-content-between small text-body-secondary">
+                            <span>貸出日 {{ rental.checkout_at|date:"Y/m/d" }}</span>
+                            <span>返却日 {{ rental.returned_at|date:"Y/m/d" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        {% empty %}
+            <div class="alert alert-secondary border-0 small mb-0">
+                まだ借りた本はありません
+            </div>
+        {% endfor %}
+    </section>
+
+</main>
+{% endblock %}

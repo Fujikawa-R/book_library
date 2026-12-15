@@ -1,0 +1,854 @@
+
+/* 全体 */
+.detail-page {
+    min-height: 100vh;
+    background-color: #f8fafc;
+    padding-bottom: 110px;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+.detail-page * {
+    box-sizing: border-box;
+}
+
+/* ヘッダー */
+.detail-header {
+    background-color: #2563eb;
+    color: white;
+    padding: 20px 16px;
+}
+
+.detail-header h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+/* コンテンツ */
+.detail-container {
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 20px 16px;
+}
+
+/* 書籍情報カード */
+.book-detail-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+}
+
+/* 書籍情報 */
+.book-main {
+    display: flex;
+    gap: 14px;
+    align-items: center;  /* 表紙は縦に伸ばさず、左の文字の高さの真ん中に置く */
+}
+
+.book-data {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.book-data-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.data-label {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+/* タグ（表紙の下・概要の上） */
+.book-tags {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.book-tags-list {
+    margin-top: 6px;
+}
+
+/* 2行分まで表示する（チップ1行 約23px ＋ 行の間 6px） */
+.book-tags-list.is-clamped {
+    max-height: 52px;
+    overflow: hidden;
+}
+
+/* とても長いタグでも横にはみ出さないように折り返す */
+.book-tags-list li {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.book-tags-empty {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: #94a3b8;
+}
+
+/* 概要 */
+.book-description {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.description-text {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #334155;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.description-text.is-clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.description-more[hidden] {
+    display: none;
+}
+
+.description-more {
+    margin-top: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #2563eb;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.data-value {
+    font-size: 14px;
+    color: #0f172a;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* 書籍画像 */
+.book-image {
+    width: 115px;
+    aspect-ratio: 5 / 7;  /* 本の表紙の形で固定する（タグや題名が長くても大きさが変わらない） */
+    flex-shrink: 0;
+    background-color: #dbeafe;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #2563eb;
+    overflow: hidden;
+}
+
+.book-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.book-image span {
+    font-size: 36px;
+}
+
+.book-image span svg {
+    display: block;  /* 文字の下の余白が入らないように */
+}
+
+.book-image small {
+    font-size: 10px;
+    font-weight: 600;
+}
+
+/* 評価 */
+.book-rating {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #e2e8f0;
+}
+
+/* 文字サイズが違う3要素を揃えるため、行の高さを文字サイズぴったりにする */
+.book-rating > span {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+}
+
+.rating-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.rating-star {
+    font-size: 25px;
+    color: #eab308;
+}
+
+.rating-score {
+    font-size: 18px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* 口コミ全体 */
+.review-section {
+    margin-top: 26px;
+}
+
+.review-section h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 20px;
+}
+
+/* 口コミグループ */
+.review-group {
+    margin-bottom: 22px;
+}
+
+.review-group h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #334155;
+    margin: 0 0 10px;
+}
+
+/* 自分の口コミ */
+.my-review {
+    min-height: 100px;
+    padding: 16px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    font-size: 13px;
+    color: #334155;
+}
+
+.my-review p {
+    margin: 0;
+    line-height: 1.7;
+}
+
+/* 編集ボタン */
+.review-edit-btn {
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background-color: #2563eb;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.review-edit-btn:hover {
+    background-color: #1d4ed8;
+}
+
+.review-edit-btn:active {
+    transform: scale(0.98);
+}
+
+/* その他の口コミ */
+.other-reviews {
+    min-height: 180px;
+    padding: 14px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+/* 個別口コミ */
+.review-item {
+    padding: 12px 4px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.review-item:first-child {
+    padding-top: 0;
+}
+
+.review-item:last-child {
+    border-bottom: none;
+}
+
+.review-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.review-user {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.review-stars {
+    font-size: 13px;
+    font-weight: 600;
+    color: #eab308;
+}
+
+.review-item p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #475569;
+    overflow-wrap: anywhere;
+}
+
+/* 口コミなし */
+.empty-review {
+    color: #94a3b8;
+    font-size: 13px;
+    text-align: center;
+    padding: 20px 5px;
+}
+
+/* 口コミの日付・通報 */
+.review-date {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.review-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.review-report-link {
+    font-size: 11px;
+    color: #94a3b8;
+    text-decoration: underline;
+}
+/* 通報済み（押せない） */
+.review-report-link.is-reported {
+    text-decoration: none;
+    color: #cbd5e1;
+}
+
+/* エラー */
+.review-error {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 10px;
+    color: #b91c1c;
+    font-size: 13px;
+}
+
+/* 口コミ入力フォーム */
+.review-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.review-form[hidden],
+.review-delete-form[hidden],
+.review-edit-btn[hidden],
+.my-review[hidden] {
+    display: none;
+}
+
+.review-form textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+}
+
+.review-form textarea:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+}
+
+/* 必須マーク（評価点） */
+.required-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background-color: #dc2626;
+    color: white;
+    font-size: 10px;
+    font-weight: 700;
+    vertical-align: 1px;
+}
+
+/* 評価点が未選択のときだけ案内を出す */
+.star-hint {
+    margin: -4px 0 4px;
+    color: #dc2626;
+    font-size: 12px;
+}
+
+.star-input:has(input:checked) + .star-hint {
+    display: none;
+}
+
+/* 星の入力（DOMは5→1の順。row-reverseで左から1→5に見せる） */
+.star-input {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.star-input input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.star-input label {
+    font-size: 32px;
+    line-height: 1;
+    color: #cbd5e1;
+    cursor: pointer;
+}
+
+.star-input input:checked ~ label,
+.star-input label:hover,
+.star-input label:hover ~ label {
+    color: #eab308;
+}
+
+.star-input input:focus-visible + label {
+    outline: 2px solid #93c5fd;
+    border-radius: 4px;
+}
+
+.review-form-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.review-form-actions button,
+.review-delete-btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.review-save-btn {
+    border: none;
+    background-color: #2563eb;
+    color: white;
+}
+
+.review-save-btn:hover {
+    background-color: #1d4ed8;
+}
+
+.review-cancel-btn {
+    border: 1px solid #cbd5e1;
+    background-color: white;
+    color: #334155;
+}
+
+.review-delete-form {
+    display: flex;
+    margin-top: 8px;
+}
+
+.review-delete-btn {
+    border: 1px solid #fecaca;
+    background-color: white;
+    color: #dc2626;
+}
+
+/* タグ表示 */
+.review-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.review-tags li {
+    padding: 3px 10px;
+    background-color: #eff6ff;
+    border-radius: 999px;
+    color: #2563eb;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* タグ選択（チェックボックスをチップ風に表示） */
+.tag-input {
+    --collapsed-height: 66px; /* 折りたたみ時はチップ約2行分 */
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    position: relative;
+}
+
+/* 長いタグ一覧を折りたたみ、下端をフェードさせる */
+.tag-input.is-collapsed {
+    max-height: var(--collapsed-height);
+    overflow: hidden;
+}
+
+/* 「すべて表示」で広げたときは図書検索と同じく、タグ一覧の中だけをスクロールさせる */
+.tag-input:not(.is-collapsed) {
+    max-height: 50vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+}
+
+/* タグ見出し（選択数と「選択を解除」） */
+.tag-select-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tag-clear-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.tag-clear-link[hidden],
+#tag-selected-count[hidden] {
+    display: none;
+}
+
+.tag-input.is-collapsed::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 24px;
+    background: linear-gradient(rgba(255, 255, 255, 0), #fff);
+    pointer-events: none;
+}
+
+.tag-chip[hidden] {
+    display: none;
+}
+
+.tag-chip {
+    display: inline-flex;
+}
+
+/* タグ検索欄 */
+.tag-search-input {
+    width: 100%;
+    padding: 8px 12px 8px 34px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: #f8fafc;
+    /* 左の虫眼鏡アイコン（絵文字だと端末で見た目が変わるので SVG で描く） */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px center;
+    background-size: 15px 15px;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.tag-search-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+    background-color: white;
+}
+
+.tag-search-empty {
+    margin: 0;
+    color: #94a3b8;
+    font-size: 12px;
+}
+
+.tag-search-empty[hidden],
+.tag-toggle-btn[hidden] {
+    display: none;
+}
+
+.tag-toggle-btn {
+    align-self: flex-start;
+    padding: 2px 0;
+    border: none;
+    background: none;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tag-input input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.tag-input label {
+    padding: 6px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background-color: white;
+    color: #475569;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.tag-input input:checked + label {
+    border-color: #2563eb;
+    background-color: #2563eb;
+    color: white;
+}
+
+.tag-input input:focus-visible + label {
+    outline: 2px solid #93c5fd;
+}
+
+.new-tag-input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: inherit;
+}
+
+.new-tag-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+}
+
+/* 小さいスマホ */
+@media (max-width: 360px) {
+    .detail-container {
+        padding: 16px 12px;
+    }
+
+    .book-detail-card {
+        padding: 12px;
+    }
+
+    .book-main {
+        gap: 10px;
+    }
+
+    .book-image {
+        width: 95px;
+    }
+
+    .data-value {
+        font-size: 12px;
+    }
+
+    .review-section h2 {
+        font-size: 18px;
+    }
+}
+
+/* 貸出停止中の表示 */
+.suspended-badge {
+    align-self: flex-start;
+    display: inline-block;
+    margin-bottom: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 12px;
+    font-weight: 700;
+}
+.book-isbn {
+    margin: .5rem 0 0;
+    text-align: left;
+    font-size: .85rem;
+    color: #888;
+    overflow-wrap: anywhere;
+}
+
+/* 保存などの完了メッセージ */
+.admin-message {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    color: #1d4ed8;
+    font-size: 13px;
+}
+
+/* 管理者メニュー（図書情報の編集・貸出停止） */
+.admin-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px dashed #cbd5e1;
+}
+
+.admin-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.admin-actions[hidden],
+.admin-edit-form[hidden] {
+    display: none;
+}
+
+.admin-suspend-form {
+    display: flex;
+    flex: 1;
+}
+
+.admin-edit-btn,
+.admin-suspend-btn,
+.admin-resume-btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-edit-btn {
+    border: 1px solid #2563eb;
+    background-color: white;
+    color: #2563eb;
+}
+
+.admin-suspend-btn {
+    border: 1px solid #fecaca;
+    background-color: white;
+    color: #dc2626;
+}
+
+.admin-resume-btn {
+    border: none;
+    background-color: #2563eb;
+    color: white;
+}
+
+.admin-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.admin-edit-form input,
+.admin-edit-form textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 14px;
+    font-family: inherit;
+    margin-bottom: 4px;
+}
+
+.admin-edit-form textarea {
+    resize: vertical;
+}
+
+.admin-edit-form input:focus,
+.admin-edit-form textarea:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #2563eb;
+}
+
+.admin-manager-link {
+    margin: 2px 0 6px;
+    color: #2563eb;
+    font-size: 12px;
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   左に書籍情報、右に口コミの2列にする
+========================= */
+@media (min-width: 768px) {
+    .detail-page {
+        min-height: calc(100vh - 64px);
+        padding-bottom: 48px;
+    }
+
+    .detail-container {
+        max-width: 1100px;
+        padding: 32px 24px;
+
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+        gap: 24px;
+        align-items: start;
+    }
+
+    /* 書籍情報はスクロールしても上に残す */
+    .book-detail-card {
+        position: sticky;
+        top: 88px;
+    }
+
+    /* 編集フォームを開いているときは長くなるので固定しない */
+    .book-detail-card:has(.admin-edit-form:not([hidden])) {
+        position: static;
+    }
+
+    /* 2列なので上の余白は不要 */
+    .detail-container > .review-section {
+        margin-top: 0;
+    }
+}

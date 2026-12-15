@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>yom yom | {% block title %}{% endblock %}</title>
+    <!-- エラー画面（404・403）の共通部分。静的ファイルが配信されていなくても崩れないよう、見た目はこのファイルの中に書く -->
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 16px;
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+        }
+
+        .error-card {
+            width: 100%;
+            max-width: 440px;
+            padding: 40px 28px 32px;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 18px;
+            text-align: center;
+        }
+
+        .error-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 72px;
+            height: 72px;
+            margin-bottom: 16px;
+            border-radius: 50%;
+            background-color: #dbeafe;
+            color: #2563eb;
+        }
+
+        .error-icon svg {
+            width: 36px;
+            height: 36px;
+        }
+
+        .error-code {
+            margin: 0;
+            font-size: 44px;
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: 2px;
+            color: #2563eb;
+        }
+
+        .error-title {
+            margin: 12px 0 8px;
+            font-size: 19px;
+            font-weight: 700;
+        }
+
+        .error-text {
+            margin: 0 0 28px;
+            font-size: 14px;
+            line-height: 1.7;
+            color: #475569;
+        }
+
+        .error-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .error-button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 48px;
+            padding: 12px 16px;
+            border: none;
+            border-radius: 12px;
+            font: inherit;
+            font-size: 15px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .error-button.is-primary {
+            background-color: #2563eb;
+            color: #ffffff;
+        }
+
+        .error-button.is-secondary {
+            background-color: #f1f5f9;
+            color: #475569;
+        }
+
+        .error-button:active {
+            transform: scale(0.98);
+        }
+
+        .error-brand {
+            margin-top: 24px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+    <main class="error-card">
+        <div class="error-icon" aria-hidden="true">
+            {% block icon %}{% endblock %}
+        </div>
+
+        <p class="error-code">{% block code %}{% endblock %}</p>
+        <h1 class="error-title">{% block heading %}{% endblock %}</h1>
+        <p class="error-text">{% block text %}{% endblock %}</p>
+
+        <div class="error-actions">
+            <a href="{{ home_url|default:'/' }}" class="error-button is-primary">{{ home_label|default:"トップへ戻る" }}</a>
+            <!-- 前の画面がないとき（URLを直接開いたとき）は出さない -->
+            <button type="button" class="error-button is-secondary" id="back-button" hidden>前の画面に戻る</button>
+        </div>
+
+        <p class="error-brand">yom yom</p>
+    </main>
+
+    <script>
+        (function () {
+            var back = document.getElementById("back-button");
+            if (window.history.length > 1 && document.referrer) {
+                back.hidden = false;
+                back.addEventListener("click", function () { window.history.back(); });
+            }
+        })();
+    </script>
+</body>
+</html>

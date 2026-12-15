@@ -1,0 +1,200 @@
+{% extends "phone_base.html" %}
+{% load static %}
+
+{% block title %}設定{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/phone/settings.css' %}?v=4">
+{% endblock %}
+
+{% block content %}
+
+<main class="setting-page">
+    <div class="setting-container">
+
+        <!-- 学籍番号（管理者は「管理者」と表示） -->
+        <div class="student-header">
+            <div>
+                {% if student %}
+                <p class="student-label">学籍番号</p>
+                <h1 id="student-id">{{ student.student_no }}</h1>
+                {% else %}
+                <p class="student-label">アカウント種別</p>
+                <h1>管理者</h1>
+                {% endif %}
+            </div>
+            <!-- アイコン（生徒は人、管理者は盾付きの人で色も変える） -->
+            {% if student %}
+            <div class="student-icon"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M5 21v-1a7 7 0 0 1 14 0v1"></path></svg></div>
+            {% else %}
+            <div class="student-icon is-admin"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><circle cx="12" cy="10" r="2.5"></circle><path d="M8 16.5a4.5 4.5 0 0 1 8 0"></path></svg></div>
+            {% endif %}
+        </div>
+
+        <h2 class="setting-title">アカウント設定</h2>
+
+        {% if error %}
+        <div class="form-message is-error" role="alert">{{ error }}</div>
+        {% elif success %}
+        <div class="form-message is-success" role="status">{{ success }}</div>
+        {% endif %}
+
+        <form method="post" id="setting-form" class="setting-form">
+            {% csrf_token %}
+
+            <!-- 名前（生徒・管理者とも） -->
+            <div class="form-group">
+                <label for="student_name">名前</label>
+                <!-- 閲覧中は文字だけで見せる（入力欄は「変更」を押したときだけ出す） -->
+                <p class="setting-value">{{ request.user.name|default:"未設定" }}</p>
+                <input type="text" id="student_name" name="student_name" value="{{ request.user.name }}"
+                    autocomplete="name" maxlength="50" readonly required>
+            </div>
+
+            <!-- メールアドレス -->
+            <div class="form-group">
+                <label>メールアドレス</label>
+                <p class="setting-value is-fixed">{{ request.user.email }}</p>
+            </div>
+
+            <!-- パスワード（この画面では変更できない） -->
+            <div class="form-group">
+                <label>パスワード</label>
+                <div class="password-mask">••••••••</div>
+                <p class="setting-note">パスワードを変更したいときは、ログイン画面の「パスワードを忘れた方」から再設定してください。</p>
+            </div>
+
+            {% if student %}
+            <!-- 学科（生徒は変更できない。変更は管理者に依頼する） -->
+            <div class="form-group">
+                <label>学科</label>
+                <p class="setting-value is-fixed">{{ student.department|default:"未設定" }}</p>
+                <p class="setting-note">学科を変更したいときは、管理者に連絡してください。</p>
+            </div>
+            {% endif %}
+
+            <!-- 操作ボタン -->
+            <div class="setting-actions">
+                <button type="button" class="edit-button" id="edit-button">
+                    変更
+                </button>
+
+                <button type="button" class="reset-button" id="cancel-button" hidden>
+                    キャンセル
+                </button>
+
+                <button type="submit" class="save-button" id="save-button" hidden>
+                    保存
+                </button>
+            </div>
+
+        </form>
+
+        <!-- ログアウト -->
+        <form method="post" action="{% url 'phone:logout' %}" class="logout-form">
+            {% csrf_token %}
+
+            <button type="submit" class="logout-button">
+                ログアウト
+            </button>
+        </form>
+
+    </div>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        // 要素取得
+        const form = document.getElementById("setting-form");
+        const studentName = document.getElementById("student_name");
+
+        const editButton = document.getElementById("edit-button");
+        const cancelButton = document.getElementById("cancel-button");
+        const saveButton = document.getElementById("save-button");
+
+        const toast = document.getElementById("toast");
+        let toastTimer = null;
+
+        // 親要素の transform / overflow の影響を受けないよう body 直下に移動
+        document.body.appendChild(toast);
+
+        // トースト表示
+        function showToast(message, type = "success") {
+            clearTimeout(toastTimer);
+
+            toast.textContent = message;
+            toast.classList.toggle("error", type === "error");
+            toast.hidden = false;
+
+            // hidden解除直後にクラスを付けてアニメーションを効かせる
+            requestAnimationFrame(() => {
+                toast.classList.add("show");
+            });
+
+            toastTimer = setTimeout(() => {
+                toast.classList.remove("show");
+                setTimeout(() => { toast.hidden = true; }, 250);
+            }, 2500);
+        }
+
+        // サーバー（DB）から表示された値を「保存済み」として扱う
+        // 名前は生徒のときだけ存在する（管理者は null）
+        const editableFields = [studentName].filter(Boolean);
+        const savedData = new Map(editableFields.map(field => [field, field.value]));
+
+        // 保存済みデータに戻す
+        function restoreSavedData() {
+            editableFields.forEach(field => {
+                field.value = savedData.get(field);
+            });
+        }
+
+        // 閲覧・編集モード切り替え
+        function setEditMode(editing) {
+            studentName && (studentName.readOnly = !editing);
+
+            editButton.hidden = editing;
+            cancelButton.hidden = !editing;
+            saveButton.hidden = !editing;
+
+            form.classList.toggle("editing", editing);
+        }
+
+        // 変更ボタン
+        editButton.addEventListener("click", function () {
+            setEditMode(true);
+        });
+
+        // キャンセルボタン
+        cancelButton.addEventListener("click", function () {
+            restoreSavedData();
+            setEditMode(false);
+        });
+
+        // 保存ボタン
+        form.addEventListener("submit", function (event) {
+            event.preventDefault();
+
+            if (!form.reportValidity()) {
+                return;
+            }
+
+            form.submit();
+        });
+
+        // 初期表示（エラー時は入力内容を残したまま編集モード）
+        {% if error %}
+        setEditMode(true);
+        showToast("{{ error|escapejs }}", "error");
+        {% else %}
+        setEditMode(false);
+        {% if success %}showToast("{{ success|escapejs }}");{% endif %}
+        {% endif %}
+
+    });
+</script>
+
+{% endblock %}

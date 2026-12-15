@@ -1,0 +1,298 @@
+/* =========================
+   口コミの通報画面
+========================= */
+.report-page {
+    min-height: 100vh;
+    background-color: #f8fafc;
+    padding: 24px 16px 110px;
+}
+
+.report-container {
+    max-width: 500px;
+    margin: 0 auto;
+    padding: 20px;
+    background-color: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+}
+
+/* =========================
+   ヘッダー
+========================= */
+.report-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.report-header h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: #1e293b;
+}
+
+.back-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: #475569;
+    font-size: 28px;
+    line-height: 1;
+}
+
+.back-link:active {
+    background-color: #f1f5f9;
+}
+
+/* =========================
+   通報する口コミ
+========================= */
+.target-review {
+    margin-bottom: 20px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.target-book {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.target-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.target-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.target-point {
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: #eab308;
+}
+
+.target-comment {
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #334155;
+    word-break: break-word;
+}
+
+.target-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.target-tag {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background-color: #eff6ff;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* =========================
+   メッセージ
+========================= */
+.report-message {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.report-message.is-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.report-message.is-info {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+}
+
+/* =========================
+   フォーム
+========================= */
+.report-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.reason-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.reason-group legend,
+.comment-group label {
+    margin-bottom: 8px;
+    padding: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.reason-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    font-size: 14px;
+    color: #1e293b;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.reason-item input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #dc2626;
+}
+
+/* 選ばれている理由を赤く囲む */
+.reason-item:has(input:checked) {
+    border-color: #dc2626;
+    background-color: #fef2f2;
+}
+
+.comment-group {
+    display: flex;
+    flex-direction: column;
+}
+
+.comment-group textarea {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    font-size: 16px; /* 16px未満だと iPhone で勝手にズームする */
+    font-family: inherit;
+    line-height: 1.5;
+    resize: vertical;
+    outline: none;
+}
+
+.comment-group textarea:focus {
+    border-color: #2563eb;
+}
+
+/* =========================
+   ボタン
+========================= */
+.report-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 16px;
+    border: none;
+    border-radius: 12px;
+    background-color: #2563eb;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.report-button:active {
+    transform: scale(0.98);
+}
+
+.report-button:disabled {
+    opacity: 0.6;
+}
+
+.report-button.is-danger {
+    background-color: #dc2626;
+}
+
+.report-button.is-sub {
+    background-color: #f1f5f9;
+    color: #475569;
+}
+
+.report-cancel {
+    display: block;
+    margin-top: -8px;
+    font-size: 13px;
+    text-align: center;
+    color: #64748b;
+}
+
+/* =========================
+   通報完了
+========================= */
+.report-done {
+    text-align: center;
+}
+
+.done-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin: 8px auto 12px;
+    border-radius: 50%;
+    background-color: #dcfce7;
+    color: #16a34a;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.report-done h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    color: #1e293b;
+}
+
+.report-done p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #64748b;
+}
+
+/* =========================
+   PCレイアウト（768px以上）
+   入力画面は幅を広げすぎず中央に置く
+========================= */
+@media (min-width: 768px) {
+    .report-page {
+        min-height: calc(100vh - 64px);
+        padding: 40px 24px 48px;
+    }
+}
