@@ -1183,3 +1183,32 @@ class AdminDetailDeactivateTests(TestCase):
         self.assertEqual(res.status_code, 405)
         self.other.refresh_from_db()
         self.assertTrue(self.other.is_active)
+
+
+class BookAddShelfTests(TestCase):
+    """本追加で本棚も登録できる。"""
+
+    def setUp(self):
+        admin = User.objects.create_user(email="admin@morijyobi.ac.jp", password="x", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.url = reverse("manager:book_add")
+
+    def _post(self, rows):
+        import json
+        return self.client.post(self.url, {"books": json.dumps(rows)})
+
+    def test_new_book_with_shelf(self):
+        self._post([{"isbn": "9784000000000", "title": "本", "author": "著者", "shelf": " A-3 ", "qty": 1}])
+        self.assertEqual(Book.objects.get(isbn="9784000000000").shelf, "A-3")
+
+    def test_existing_book_shelf_filled_only_if_empty(self):
+        Book.objects.create(title="本1", author="著者", isbn="9784000000000")
+        Book.objects.create(title="本2", author="著者", isbn="9784000000017", shelf="B-1")
+        self._post([{"isbn": "9784000000000", "title": "本1", "author": "著者", "shelf": "A-3", "qty": 1},
+                    {"isbn": "9784000000017", "title": "本2", "author": "著者", "shelf": "A-3", "qty": 1}])
+        self.assertEqual(Book.objects.get(isbn="9784000000000").shelf, "A-3")
+        self.assertEqual(Book.objects.get(isbn="9784000000017").shelf, "B-1")
+
+    def test_existing_shelves_are_suggested(self):
+        Book.objects.create(title="本", author="著者", isbn="9784000000000", shelf="C-2")
+        self.assertContains(self.client.get(self.url), '<option value="C-2">')

@@ -7,6 +7,7 @@
   #isbn[readonly] { background-color: #fff; cursor: default; }
   .book-table th { background-color: #f8f9fa; }
   .qty-input { width: 5rem; }
+  .shelf-input { min-width: 6rem; }
   /* 本ごとの概要の行（タイトルの行のすぐ下） */
   .desc-row td { border-top: 0; padding-top: 0; }
   .desc-row summary { cursor: pointer; font-size: .875rem; color: var(--bs-secondary-color); }
@@ -42,11 +43,15 @@
         <tr class="text-center">
           <th scope="col">タイトル</th>
           <th scope="col" style="width: 22%;">著者</th>
+          <th scope="col" style="width: 130px;">本棚</th>
           <th scope="col" style="width: 150px;">冊数</th>
         </tr>
       </thead>
       <tbody id="bookList"></tbody>
     </table>
+    <datalist id="shelfOptions">
+      {% for s in shelves %}<option value="{{ s }}">{% endfor %}
+    </datalist>
   </div>
 
   <form id="bookForm" method="post" class="d-flex justify-content-between align-items-center mt-5">
@@ -72,7 +77,8 @@
   const form = document.getElementById('bookForm');
   const booksJson = document.getElementById('booksJson');
 
-  const books = new Map();   // isbn -> { isbn, title, author, qty }
+  const books = new Map();   // isbn -> { isbn, title, author, shelf, qty }
+  let lastShelf = '';        // 直前に入力した本棚。次に読み込んだ本の初期値にする（同じ棚にまとめて入れることが多いため）
   let manualMode = false;
 
   function say(text, level) {   // level: success / warning / danger / info
@@ -116,7 +122,7 @@
     const tr = document.createElement('tr');
     tr.className = 'desc-row';
     const td = document.createElement('td');
-    td.colSpan = 3;
+    td.colSpan = 4;
 
     const details = document.createElement('details');
     details.open = b.descOpen;
@@ -158,7 +164,7 @@
     if (books.size === 0) {
       const tr = document.createElement('tr');
       const td = document.createElement('td');
-      td.colSpan = 3;
+      td.colSpan = 4;
       td.className = 'text-center text-secondary py-4';
       td.textContent = 'バーコードを読み込むと、ここに追加されます';
       tr.appendChild(td);
@@ -206,6 +212,18 @@
         tdAuthor.textContent = b.author;
       }
 
+      const tdShelf = document.createElement('td');
+      const shelfIn = document.createElement('input');
+      shelfIn.type = 'text';
+      shelfIn.maxLength = {{ shelf_max|default:50 }};
+      shelfIn.setAttribute('list', 'shelfOptions');   // 登録済みの本棚から選べる
+      shelfIn.className = 'form-control form-control-sm text-center shelf-input';
+      shelfIn.placeholder = '例: A-3';
+      shelfIn.value = b.shelf;
+      shelfIn.setAttribute('aria-label', label + ' の本棚');
+      shelfIn.addEventListener('input', () => { b.shelf = shelfIn.value; lastShelf = shelfIn.value.trim(); });
+      tdShelf.appendChild(shelfIn);
+
       const tdQty = document.createElement('td');
       const wrap = document.createElement('div');
       wrap.className = 'd-flex justify-content-center align-items-center gap-1';
@@ -227,7 +245,7 @@
       wrap.append(qty, rm);
       tdQty.appendChild(wrap);
 
-      tr.append(tdTitle, tdAuthor, tdQty);
+      tr.append(tdTitle, tdAuthor, tdShelf, tdQty);
       listEl.appendChild(tr);
       listEl.appendChild(renderDescriptionRow(b, label));
     }
@@ -254,11 +272,11 @@
     addBtn.disabled = false; addSpinner.classList.add('d-none');
     if (info) {
       const hasDesc = !!info.description;
-      books.set(isbn, { isbn, title: info.title, author: info.author, qty: 1,
+      books.set(isbn, { isbn, title: info.title, author: info.author, shelf: lastShelf, qty: 1,
                         description: info.description, descFromApi: hasDesc, descOpen: !hasDesc });
       say(hasDesc ? '追加しました。' : '追加しました。概要が見つからなかったので、必要なら一覧に入力してください。', 'success');
     } else {
-      books.set(isbn, { isbn, title: '', author: '', qty: 1, manual: true,
+      books.set(isbn, { isbn, title: '', author: '', shelf: lastShelf, qty: 1, manual: true,
                         description: '', descFromApi: false, descOpen: true });
       say('書誌情報を取得できませんでした。一覧にタイトルと著者を入力してください。', 'warning');
     }
@@ -313,7 +331,8 @@
       return;
     }
     const payload = [...books.values()].map(b => ({ isbn: b.isbn, title: b.title.trim(), author: b.author.trim(),
-                                                    description: (b.description || '').trim(), qty: b.qty }));
+                                                    description: (b.description || '').trim(),
+                                                    shelf: (b.shelf || '').trim(), qty: b.qty }));
     const total = payload.reduce((s, b) => s + b.qty, 0);
     if (!confirm(payload.length + '種類・合計' + total + '冊を登録します。よろしいですか？')) {
       e.preventDefault();
