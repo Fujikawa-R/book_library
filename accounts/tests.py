@@ -87,3 +87,58 @@ class DeactivateGraduatesTests(TestCase):
             call_command("deactivate_graduates", date="2027-04-01", dry_run=True, stdout=out)
         self.assertIn("無効化予定: 1 件", out.getvalue())
         self.assertTrue(self.is_active(self.student))
+
+
+class SyncAdminSlackIdsTests(TestCase):
+    """sync_admin_slack_ids: Slack ID が空の管理者に、メールアドレスから Slack ID を入れる。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin@morijyobi.ac.jp", "pass")
+
+    def run_command(self):
+        out = StringIO()
+        call_command("sync_admin_slack_ids", stdout=out)
+        return out.getvalue()
+
+    @mock.patch("library.slack.get_slack_id_by_email", return_value="UADMIN001")
+    @mock.patch("library.slack.is_configured", return_value=True)
+    def test_sets_slack_id(self, _configured, lookup):
+        self.run_command()
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.slack_id, "UADMIN001")
+        lookup.assert_called_once_with("admin@morijyobi.ac.jp")
+
+    @mock.patch("library.slack.get_slack_id_by_email")
+    @mock.patch("library.slack.is_configured", return_value=True)
+    def test_skips_admin_with_slack_id_and_other_roles(self, _configured, lookup):
+        User.objects.filter(pk=self.admin.pk).update(slack_id="UEXIST")
+        User.objects.create_user("student@morijyobi.ac.jp", "pass")
+        User.objects.create_lender(1, "pass")
+        self.run_command()
+        lookup.assert_not_called()
+
+    @mock.patch("library.slack.get_slack_id_by_email")
+    @mock.patch("library.slack.is_configured", return_value=False)
+    def test_skips_without_token(self, _configured, lookup):
+        out = self.run_command()
+        lookup.assert_not_called()
+        self.assertIn("スキップ", out)
+
+    @mock.patch("library.slack.is_configured", return_value=True)
+    def test_errors_do_not_fail(self, _configured):
+        from library import slack
+        for error in (slack.SlackUserNotFound("x"), slack.SlackError("down")):
+            with mock.patch("library.slack.get_slack_id_by_email", side_effect=error):
+                self.run_command()
+            self.admin.refresh_from_db()
+            self.assertIsNone(self.admin.slack_id)
+
+    @mock.patch("library.slack.get_slack_id_by_email", return_value="UTAKEN")
+    @mock.patch("library.slack.is_configured", return_value=True)
+    def test_duplicate_slack_id_is_skipped(self, _configured, _lookup):
+        other = User.objects.create_user("other@morijyobi.ac.jp", "pass")
+        User.objects.filter(pk=other.pk).update(slack_id="UTAKEN")
+        out = self.run_command()
+        self.admin.refresh_from_db()
+        self.assertIsNone(self.admin.slack_id)
+        self.assertIn("登録済み", out)

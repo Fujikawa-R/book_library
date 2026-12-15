@@ -30,7 +30,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Render で動いているか（Render が環境変数 RENDER=true を自動で入れる）
 ON_RENDER = config("RENDER", default=False, cast=bool)
 
-SECRET_KEY = config("SECRET_KEY", default="")
+SECRET_KEY = config("SECRET_KEY")
 if not SECRET_KEY:
     if ON_RENDER:
         # 本番で公開済みの開発用キーを使わないよう、設定し忘れたら起動しない
@@ -46,7 +46,7 @@ if not SECRET_KEY:
 DEBUG = config("DEBUG", default=not ON_RENDER, cast=bool)
 
 # 開けるホスト名（カンマ区切り）。DEBUG = False のときは、ここにないホストからのアクセスは 400 になる
-ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1,[::1]", cast=Csv())
+ALLOWED_HOSTS = ['bbsproject.onrender.com', 'localhost', '127.0.0.1']
 
 # フォームを送れる https のアドレス（カンマ区切り。例: https://yomyom.example.com）。
 # 独自ドメインや cloudflared などで公開するときに足す
@@ -209,3 +209,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # パスワード再設定URL（Slackで送る）の有効期限（秒）。24時間
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 24
+
+# 本番（DEBUG=False）の時だけ有効化
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True          # HTTPアクセスを自動でHTTPSにリダイレクト
+    SESSION_COOKIE_SECURE = True        # セッションクッキーをHTTPS通信のみで送信
+    CSRF_COOKIE_SECURE = True           # CSRFクッキーをHTTPS通信のみで送信
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30   # 30日間、ブラウザにHTTPS強制を指示(HSTS)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
