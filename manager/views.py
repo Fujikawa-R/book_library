@@ -112,6 +112,7 @@ def _parse_books(raw_json):
  
     title_max = Book._meta.get_field("title").max_length
     author_max = Book._meta.get_field("author").max_length
+    shelf_max = Book._meta.get_field("shelf").max_length
  
     merged = {}
     errors = []
@@ -125,6 +126,7 @@ def _parse_books(raw_json):
         title = str(row.get("title", "")).strip()
         author = str(row.get("author", "")).strip()
         description = str(row.get("description", "")).strip()
+        shelf = str(row.get("shelf", "")).strip()
         try:
             qty = int(row.get("qty", 1))
         except (TypeError, ValueError):
@@ -148,26 +150,39 @@ def _parse_books(raw_json):
         if len(description) > DESCRIPTION_MAX_LENGTH:
             errors.append(f"{label}（{isbn}）: 概要は{DESCRIPTION_MAX_LENGTH}文字以内にしてください。")
             continue
+        if shelf_max and len(shelf) > shelf_max:
+            errors.append(f"{label}（{isbn}）: 本棚は{shelf_max}文字以内にしてください。")
+            continue
  
         if isbn in merged:
             merged[isbn]["qty"] += qty
+            if shelf and not merged[isbn]["shelf"]:
+                merged[isbn]["shelf"] = shelf
         else:
-            merged[isbn] = {"isbn": isbn, "title": title, "author": author, "description": description, "qty": qty}
+            merged[isbn] = {"isbn": isbn, "title": title, "author": author, "description": description,
+                            "shelf": shelf, "qty": qty}
  
     return list(merged.values()), errors
  
  
+def _book_add_context():
+    """本追加画面用: 登録済みの本棚の一覧（入力候補に出す）。"""
+    shelves = (Book.objects.exclude(shelf="").order_by("shelf")
+               .values_list("shelf", flat=True).distinct())
+    return {"shelves": list(shelves), "shelf_max": Book._meta.get_field("shelf").max_length}
+
+
 @admin_required
 @require_http_methods(["GET", "POST"])
 def book_add(request):
     if request.method == "GET":
-        return render(request, "manager/book_add.html")
+        return render(request, "manager/book_add.html", _book_add_context())
  
     items, errors = _parse_books(request.POST.get("books"))
     if errors:
         for e in errors:
             messages.error(request, e)
-        return render(request, "manager/book_add.html", status=400)
+        return render(request, "manager/book_add.html", _book_add_context(), status=400)
  
     created = 0
     increased = 0
@@ -183,12 +198,16 @@ def book_add(request):
                 # 登録済みの本に概要がまだなければ、今回の概要を入れる（入っていれば変えない）
                 if item["description"]:
                     Book.objects.filter(isbn=item["isbn"], description="").update(description=item["description"])
+                # 本棚も同じく、まだ入っていなければ今回の本棚を入れる
+                if item["shelf"]:
+                    Book.objects.filter(isbn=item["isbn"], shelf="").update(shelf=item["shelf"])
             else:
                 Book.objects.create(
                     isbn=item["isbn"],
                     title=item["title"],
                     author=item["author"],
                     description=item["description"],
+                    shelf=item["shelf"],
                     total_copies=item["qty"],
                 )
                 created += 1
