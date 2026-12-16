@@ -23,6 +23,48 @@
         text-decoration: underline;
     }
 
+    /* ページ番号を入れて移動する欄 */
+    .page-jump {
+        display: flex;
+        align-items: center;
+        gap: .35rem;
+        padding-top: .25rem;
+        padding-bottom: .25rem;
+        color: var(--bs-body-color);
+    }
+
+    .page-jump-input {
+        width: 3.5rem;
+        padding: .1rem .3rem;
+        text-align: center;
+        border: 1px solid var(--bs-border-color);
+        border-radius: .375rem;
+        font-size: 16px; /* iPhone で入力時に画面が拡大されないよう 16px 以上にする */
+    }
+
+    .page-jump-total {
+        white-space: nowrap;
+    }
+
+    /* PC で出る上下の矢印は、押しただけで移動してしまうので出さない */
+    .page-jump-input::-webkit-outer-spin-button,
+    .page-jump-input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    .page-jump-input {
+        -moz-appearance: textfield;
+        appearance: textfield;
+    }
+
+    /* スマホでは「前へ」「次へ」の文字を短くして1行に収める */
+    @media (max-width: 575.98px) {
+        .pagination .page-text {
+            display: none;
+        }
+    }
+
     .book-stock .badge {
         font-weight: 500;
     }
@@ -122,19 +164,28 @@
                 <ul class="pagination justify-content-center mb-0">
                     <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
                         {% if page_obj.has_previous %}
-                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.previous_page_number }}">&laquo; 前へ</a>
+                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.previous_page_number }}">&laquo;<span class="page-text"> 前へ</span></a>
                         {% else %}
-                            <span class="page-link">&laquo; 前へ</span>
+                            <span class="page-link">&laquo;<span class="page-text"> 前へ</span></span>
                         {% endif %}
                     </li>
-                    <li class="page-item disabled">
-                        <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                    <li class="page-item">
+                        <!-- ページ番号を入れて移動（検索語と並び順は引き継ぐ）。
+                             ボタンは置かず、PC は Enter、スマホはキーボードの「完了」（欄から離れたとき）で移動する -->
+                        <form method="get" class="page-jump page-link" aria-label="ページ番号を入れて移動">
+                            <input type="hidden" name="q" value="{{ keyword }}">
+                            <input type="hidden" name="order" value="{{ order }}">
+                            <input type="number" name="page" class="page-jump-input"
+                                   value="{{ page_obj.number }}" min="1" max="{{ page_obj.paginator.num_pages }}"
+                                   inputmode="numeric" required aria-label="ページ番号">
+                            <span class="page-jump-total">/ {{ page_obj.paginator.num_pages }}</span>
+                        </form>
                     </li>
                     <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
                         {% if page_obj.has_next %}
-                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.next_page_number }}">次へ &raquo;</a>
+                            <a class="page-link" href="?{{ base_query }}&page={{ page_obj.next_page_number }}"><span class="page-text">次へ </span>&raquo;</a>
                         {% else %}
-                            <span class="page-link">次へ &raquo;</span>
+                            <span class="page-link"><span class="page-text">次へ </span>&raquo;</span>
                         {% endif %}
                     </li>
                 </ul>
@@ -144,3 +195,22 @@
     </div>
 </div>
 {% endblock content %}
+
+{% block script %}
+<script>
+    // ページ番号の欄：番号を変えて欄から離れたら（スマホのキーボードの「完了」も含む）そのページへ移動する。
+    // iPhone の数字キーボードには Enter がないため
+    (function () {
+        const input = document.querySelector(".page-jump-input");
+        if (!input) return;
+        const current = input.value;
+        input.addEventListener("blur", function () {
+            if (input.value !== "" && input.value !== current && input.checkValidity()) {
+                input.form.submit();
+            } else if (!input.checkValidity() || input.value === "") {
+                input.value = current;  // 空や範囲外のときは元のページ番号に戻す
+            }
+        });
+    })();
+</script>
+{% endblock script %}
