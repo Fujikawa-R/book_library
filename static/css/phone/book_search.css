@@ -435,6 +435,51 @@ a.page-btn:focus-visible {
     outline: 2px solid #93c5fd;
 }
 
+/* ページ番号を入れて移動する欄 */
+.page-jump {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.page-jump-input {
+    width: 64px;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: white;
+    color: #334155;
+    font-size: 16px; /* iPhone で入力時に画面が拡大されないよう 16px 以上にする */
+    text-align: center;
+}
+
+.page-jump-input:focus {
+    outline: 2px solid #93c5fd;
+    border-color: #93c5fd;
+}
+
+.page-jump-total {
+    white-space: nowrap;
+}
+
+/* PC で出る上下の矢印は、押しただけで移動してしまうので出さない */
+.page-jump-input::-webkit-outer-spin-button,
+.page-jump-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.page-jump-input {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
 /* 書籍一覧 */
 .book-list {
     display: flex;

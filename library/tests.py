@@ -973,6 +973,61 @@ class ManagerBookListStockTests(TestCase):
         self.assertContains(res, "貸出可能 2冊")
 
 
+class ManagerBookListPageJumpTests(TestCase):
+    """manager の図書一覧で、ページ番号を入れてそのページへ移動できる。"""
+
+    def setUp(self):
+        for i in range(25):  # 1ページ10件なので3ページ
+            Book.objects.create(title=f"本{i:02d}", isbn=f"97840000001{i:02d}", total_copies=1)
+        admin = User.objects.create_user("admin@example.com", "pass", role=User.Role.ADMIN)
+        self.client.force_login(admin)
+
+    def test_page_input_is_shown(self):
+        res = self.client.get(reverse("manager:book_list"), {"q": "本", "order": "old"})
+        self.assertContains(res, 'name="page"')
+        self.assertContains(res, 'max="3"')
+        # 検索語と並び順を引き継ぐ
+        self.assertContains(res, '<input type="hidden" name="q" value="本">', html=True)
+        self.assertContains(res, '<input type="hidden" name="order" value="old">', html=True)
+
+    def test_jump_to_typed_page(self):
+        res = self.client.get(reverse("manager:book_list"), {"q": "", "order": "old", "page": "3"})
+        self.assertEqual(res.context["page_obj"].number, 3)
+        self.assertContains(res, "本24")
+
+    def test_out_of_range_page_goes_to_last(self):
+        res = self.client.get(reverse("manager:book_list"), {"page": "99"})
+        self.assertEqual(res.context["page_obj"].number, 3)
+
+
+class PhoneBookSearchPageJumpTests(TestCase):
+    """スマホの図書検索で、ページ番号を入れてそのページへ移動できる。"""
+
+    def setUp(self):
+        for i in range(65):  # 1ページ30件なので3ページ
+            Book.objects.create(title=f"本{i:02d}", isbn=f"97840000002{i:02d}", total_copies=1)
+        dept = Department.objects.create(name="情報システム科", course_years=2)
+        user = User.objects.create_user(email="s1@morijyobi.ac.jp", password="x", role=User.Role.STUDENT)
+        make_student(user=user, student_no="4250001", name="生徒", department=dept, enrollment_year=2025)
+        self.client.force_login(user)
+
+    def test_page_input_keeps_search_conditions(self):
+        res = self.client.get(reverse("phone:book_search"), {"q": "本", "sort": "stock"})
+        self.assertContains(res, 'class="page-jump"')
+        self.assertContains(res, 'max="3"')
+        self.assertContains(res, '<input type="hidden" name="q" value="本">', html=True)
+        self.assertContains(res, '<input type="hidden" name="sort" value="stock">', html=True)
+
+    def test_jump_to_typed_page(self):
+        res = self.client.get(reverse("phone:book_search"), {"q": "本", "sort": "stock", "page": "3"})
+        self.assertEqual(res.context["page_obj"].number, 3)
+        self.assertEqual(len(res.context["page_obj"]), 5)
+
+    def test_no_input_when_one_page(self):
+        res = self.client.get(reverse("phone:book_search"), {"q": "本00"})
+        self.assertNotContains(res, 'class="page-jump"')
+
+
 class PhoneSettingDepartmentTests(TestCase):
     """スマホの設定画面では、生徒は学科を変更できない（名前などは変更できる）。"""
 

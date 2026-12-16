@@ -5,7 +5,7 @@
 {% block title %}図書検索{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=7">
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=9">
 {% endblock %}
 
 {% block content %}
@@ -232,6 +232,18 @@
                 <span class="page-btn page-next is-disabled" aria-hidden="true">次へ ›</span>
             {% endif %}
         </nav>
+
+        <!-- ページ番号を入れて移動（検索条件と並び順は引き継ぐ） -->
+        <!-- ボタンは置かず、PC は Enter、スマホはキーボードの「完了」（入力欄から離れたとき）で移動する -->
+        <form class="page-jump" method="get" aria-label="ページ番号を入れて移動">
+            {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+            {% for tag_id in selected_tag_ids %}<input type="hidden" name="tags" value="{{ tag_id }}">{% endfor %}
+            <input type="hidden" name="sort" value="{{ sort }}">
+            <input type="number" name="page" class="page-jump-input"
+                   value="{{ page_obj.number }}" min="1" max="{{ page_obj.paginator.num_pages }}"
+                   inputmode="numeric" required aria-label="ページ番号">
+            <span class="page-jump-total">/ {{ page_obj.paginator.num_pages }} ページ</span>
+        </form>
         {% endif %}
 
         </div>
@@ -240,6 +252,21 @@
 </main>
 
 <script>
+    // ページ番号の欄：番号を変えて欄から離れたら（スマホのキーボードの「完了」も含む）そのページへ移動する。
+    // iPhone の数字キーボードには Enter がないため
+    (function () {
+        const input = document.querySelector(".page-jump-input");
+        if (!input) return;
+        const current = input.value;
+        input.addEventListener("blur", function () {
+            if (input.value !== "" && input.value !== current && input.checkValidity()) {
+                input.form.submit();
+            } else if (!input.checkValidity() || input.value === "") {
+                input.value = current;  // 空や範囲外のときは元のページ番号に戻す
+            }
+        });
+    })();
+
     // 概要が2行に収まらない本だけ「全て表示」を出す。
     // カードはリンクなので、ボタンを押したときは詳細画面に移らないようにする
     document.querySelectorAll(".description-toggle").forEach(function (button) {
