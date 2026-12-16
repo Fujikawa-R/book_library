@@ -5,7 +5,7 @@
 {% block title %}図書検索{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'css/phone/book_search.css' %}?v=7">
 {% endblock %}
 
 {% block content %}
@@ -117,7 +117,7 @@
                 {% elif tag_query %}#{{ tag_query }} の本
                 {% else %}検索結果{% endif %}
             </h2>
-            <span>{{ books|length }}冊の本</span>
+            <span>{{ total_count }}冊の本{% if page_obj.paginator.num_pages > 1 %}（{{ page_obj.start_index }}〜{{ page_obj.end_index }}冊目）{% endif %}</span>
         </div>
 
         <!-- 書籍一覧 -->
@@ -201,6 +201,38 @@
             {% endfor %}
 
         </section>
+
+        <!-- ページ送り（検索条件と並び順は引き継ぐ） -->
+        {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="pagination" aria-label="検索結果のページ">
+            {% if page_obj.has_previous %}
+                <a href="?{{ search_params }}&sort={{ sort|urlencode }}&page={{ page_obj.previous_page_number }}"
+                   class="page-btn page-prev" aria-label="前のページ">‹ 前へ</a>
+            {% else %}
+                <span class="page-btn page-prev is-disabled" aria-hidden="true">‹ 前へ</span>
+            {% endif %}
+
+            <div class="page-numbers">
+                {% for number in page_range %}
+                    {% if number == page_ellipsis %}
+                        <span class="page-ellipsis">…</span>
+                    {% elif number == page_obj.number %}
+                        <span class="page-btn is-current" aria-current="page">{{ number }}</span>
+                    {% else %}
+                        <a href="?{{ search_params }}&sort={{ sort|urlencode }}&page={{ number }}"
+                           class="page-btn">{{ number }}</a>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            {% if page_obj.has_next %}
+                <a href="?{{ search_params }}&sort={{ sort|urlencode }}&page={{ page_obj.next_page_number }}"
+                   class="page-btn page-next" aria-label="次のページ">次へ ›</a>
+            {% else %}
+                <span class="page-btn page-next is-disabled" aria-hidden="true">次へ ›</span>
+            {% endif %}
+        </nav>
+        {% endif %}
 
         </div>
 

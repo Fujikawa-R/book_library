@@ -3,7 +3,9 @@ import re
 from datetime import timedelta
 from django.http import Http404
 from django.shortcuts import redirect, render, get_object_or_404
-from django.db.models import Avg, Q
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, F, FloatField, IntegerField, OuterRef, Q, Subquery, Value
+from django.db.models.functions import Cast, Coalesce
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
@@ -164,6 +166,7 @@ def setting(request):
         "success": success,
     })
 
+BOOKS_PER_PAGE = 30  # 図書検索で1ページに出す本の数（多すぎると表示が重くなるため）
 ISBN_PARTIAL_MIN_LENGTH = 4  # ISBNの一部で探すときの最低桁数（短すぎると関係ない本まで出るため）
 
 
@@ -185,7 +188,9 @@ def book_search(request):
             tag_books &= Q(booktag__tag__name__iexact=tag_query)
         else:
             tag_books &= Q(booktag__tag__name__icontains=tag_query)
-        books = books.filter(tag_books).distinct()
+        # タグで探すとき・キーワードで探すときは、条件に合う本のIDで絞る
+        # （JOINで同じ本が何回も出ないようにするため。distinct() は並び替えと相性が悪いので使わない）
+        books = books.filter(pk__in=Book.objects.filter(tag_books).values("pk"))
 
     elif query:
         condition = (
@@ -205,7 +210,7 @@ def book_search(request):
         if digits.isdigit() and len(digits) >= ISBN_PARTIAL_MIN_LENGTH:
             condition |= Q(isbn__contains=digits)
 
-        books = books.filter(condition).distinct()  # タグが複数一致しても同じ本を1回だけ出す
+        books = books.filter(pk__in=Book.objects.filter(condition).values("pk"))  # タグが複数一致しても同じ本を1回だけ出す
 
     # 選べるタグ＝貸出停止でない本に有効に付いているタグ（名前順）
     tag_choices = list(
@@ -222,39 +227,50 @@ def book_search(request):
             pk__in=BookTag.objects.filter(tag_id=tag_id, is_active=True).values("book_id")
         )
 
-    books = list(books)
+    # 評価の平均と貸出中の冊数は、本ごとに別々に数えず、1つのSQLでまとめて計算する
+    # （本ごとに数えると本の数×2回SQLが走り、本が多いと表示が間に合わなくなるため）
+    rating_subquery = (
+        Review.objects.filter(book=OuterRef("pk"), is_active=True)
+        .values("book")
+        .annotate(average=Avg("point"))
+        .values("average")
+    )
+    lending_subquery = (
+        Rental.objects.filter(book=OuterRef("pk"), returned_at__isnull=True, is_lost=False)
+        .values("book")
+        .annotate(count=Count("pk"))
+        .values("count")
+    )
+    books = books.annotate(
+        rating=Cast(Subquery(rating_subquery), FloatField()),  # 口コミがなければ None（未評価）
+        lent_now=Coalesce(Subquery(lending_subquery, output_field=IntegerField()), Value(0)),
+    ).annotate(
+        stock_left=F("total_copies") - F("lent_now"),
+        rating_order=Coalesce(F("rating"), Value(-1.0)),  # 未評価は一番下
+    )
 
-    for book in books:
-        book.rating = Review.objects.filter(
-            book=book,
-            is_active=True
-        ).aggregate(average=Avg("point"))["average"]
+    # 並び替えもデータベースで行う。同じ値どうしは登録順にして、ページをまたいでも順番がぶれないようにする
+    if sort == "stock":
+        books = books.order_by("-stock_left", "-rating_order", "pk")
+    else:
+        books = books.order_by("-rating_order", "-stock_left", "pk")
 
-        rental_count = Rental.objects.filter(
-            book=book,
-            returned_at__isnull=True,
-            is_lost=False
-        ).count()
-
-        book.stock = max(0, book.total_copies - rental_count)
-
-    if sort == "rating":
-        books.sort(
-            key=lambda book: book.rating if book.rating is not None else -1,
-            reverse=True
-        )
-
-    elif sort == "stock":
-        books.sort(
-            key=lambda book: book.stock,
-            reverse=True
-        )
+    # ページ分け（範囲外や数字でないページ番号は、最初か最後のページにする）
+    paginator = Paginator(books, BOOKS_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    for book in page_obj:
+        book.stock = max(0, book.stock_left)
 
     # 並び替えのリンクに、今の検索条件（キーワード・選んだタグ）を引き継ぐ
     search_params = urlencode([("q", query)] + [("tags", t) for t in selected_tag_ids])
 
     return render(request, "phone/book_search.html", {
-        "books": books,
+        "books": page_obj,
+        "page_obj": page_obj,
+        "total_count": paginator.count,
+        # ページ番号（多いときは「1 … 4 5 6 … 20」のように途中を省く）
+        "page_range": list(paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)),
+        "page_ellipsis": paginator.ELLIPSIS,
         "query": query,
         "sort": sort,
         "tag_query": tag_query,
