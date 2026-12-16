@@ -46,7 +46,7 @@ if not SECRET_KEY:
 DEBUG = config("DEBUG", default=not ON_RENDER, cast=bool)
 
 # 開けるホスト名（カンマ区切り）。DEBUG = False のときは、ここにないホストからのアクセスは 400 になる
-ALLOWED_HOSTS = ['bbsproject.onrender.com', 'localhost', '127.0.0.1']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'book-library-juqh.onrender.com']
 
 # フォームを送れる https のアドレス（カンマ区切り。例: https://yomyom.example.com）。
 # 独自ドメインや cloudflared などで公開するときに足す

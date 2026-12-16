@@ -1,0 +1,46 @@
+# 毎朝、返却期限などの通知を送る（Render の Postgres に外から接続して実行する）
+# 必要な Secrets（Settings → Secrets and variables → Actions）:
+#   DATABASE_URL     … Render の Postgres の「External Database URL」
+#   SECRET_KEY       … Render の Web Service と同じ値
+#   SLACK_BOT_TOKEN  … Render の Web Service と同じ値
+name: 定期通知
+
+on:
+  schedule:
+    # UTC で指定する。23:00 UTC = 日本時間の毎朝 8:00
+    - cron: "0 23 * * *"
+  # Actions の画面の「Run workflow」から手動でも実行できる
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "送信せず、送る件数だけ表示する"
+        type: boolean
+        default: true
+
+jobs:
+  notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+      # Slack の通知に載せるリンク先
+      SITE_URL: https://book-library-juqh.onrender.com
+      DEBUG: "False"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 管理者通知を作る
+        if: ${{ !inputs.dry_run }}
+        run: python manage.py create_admin_notices
+
+      - name: 生徒に Slack 通知を送る
+        run: python manage.py send_notices ${{ inputs.dry_run && '--dry-run' || '' }}
