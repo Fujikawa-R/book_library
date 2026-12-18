@@ -8,7 +8,7 @@ name: 定期通知
 on:
   schedule:
     # UTC で指定する。0:00 UTC = 日本時間の毎朝 9:00
-    - cron: "0 3 * * *"
+    - cron: "0 8 * * *"
   # Actions の画面の「Run workflow」から手動でも実行できる
   workflow_dispatch:
     inputs:

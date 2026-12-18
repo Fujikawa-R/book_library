@@ -85,9 +85,19 @@ main {
     font-weight: bold;
 }
 
-/* タップしたとき */
-.footer-item:active {
+/* タップしたとき。
+   Bootstrap を読み込む画面（マイページなど）ではタップの色付けが消され、iPhone では :active も
+   効かないことがあるので、タップした瞬間に JS で is-pressed を付けて、次の画面が開くまで色を残す */
+.footer-item {
+    -webkit-tap-highlight-color: rgba(37, 99, 235, 0.15);
+}
+
+.footer-item:active,
+.footer-item.is-pressed {
     background-color: #b6d4fe;
+    color: var(--bs-primary, #0d6efd);
+    transform: scale(0.96);
+    transition: none;
 }
 
 /* キーボード操作 */
