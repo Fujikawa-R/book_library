@@ -54,7 +54,7 @@
         </div>
         <div class="row justify-content-center mt-4">
             <div class="col-8 col-sm-3">
-                <button type="submit" class="btn btn-primary btn-lg w-100">認証する</button>
+                <button type="submit" id="loginButton" class="btn btn-primary btn-lg w-100">認証する</button>
             </div>
         </div>
     </form>
@@ -102,6 +102,17 @@
     // パスワードの表示/非表示を切り替える
     const passwordInput = document.getElementById("password");
     const passwordToggle = document.getElementById("passwordToggle");
+
+    // 認証ボタン
+    const loginButton = document.getElementById("loginButton");
+
+    // 認証中はボタンを無効化
+    document.getElementById("LoginForm").addEventListener("submit", () => {
+        loginButton.disabled = true;
+        loginButton.textContent = "認証中...";
+        passwordInput.type = "password";
+    });
+
     passwordToggle.addEventListener("click", () => {
         const show = passwordInput.type === "password";
         passwordInput.type = show ? "text" : "password";

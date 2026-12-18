@@ -174,11 +174,16 @@ document.getElementById("isbn_form").onsubmit = (e) => {
 };
 
 // 確定ボタン：ISBNをDjangoへ送信してから画面遷移
-async function goNext(url) {
-  if (busy || books.size === 0) return;
+let submitting = false;
 
+async function goNext(url) {
+  if (busy || submitting || books.size === 0) return;
+
+  submitting = true;
   confirmBtn.disabled = true;
   confirmBtn.textContent = "送信中...";
+
+  let succeeded = false;
 
   try {
     const response = await fetch(SAVE_BOOKS_URL, {
@@ -203,7 +208,7 @@ async function goNext(url) {
       return;
     }
 
-    // 送信成功後、本人認証画面へ
+    succeeded = true;
     location.href = url;
 
   } catch (error) {
@@ -211,8 +216,12 @@ async function goNext(url) {
     show("通信に失敗しました");
 
   } finally {
-    confirmBtn.disabled = books.size === 0;
-    confirmBtn.textContent = "次へ（本人確認）";
+    // 成功時はボタンを無効のままにして、画面遷移まで再送信を防ぐ
+    if (!succeeded) {
+      submitting = false;
+      confirmBtn.disabled = books.size === 0;
+      confirmBtn.textContent = "次へ（本人確認）";
+    }
   }
 }
 
