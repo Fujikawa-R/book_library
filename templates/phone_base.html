@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{% static "css/phone/phone_base.css" %}">
+    <link rel="stylesheet" href="{% static "css/phone/phone_base.css" %}?v=2">
     {% block extra_css %}{% endblock %}
     <title>yom yom | {% block title %}{% endblock %}</title>
 </head>
@@ -46,6 +46,24 @@
             <span>設定</span>
         </a>
     </nav>
+<script>
+    // 下のメニューをタップしたら、次の画面が開くまでボタンの色を変えておく（押せたことがわかるように）
+    (function () {
+        const items = document.querySelectorAll(".phone-footer .footer-item");
+        items.forEach(function (item) {
+            item.addEventListener("pointerdown", function () {
+                items.forEach(function (other) { other.classList.remove("is-pressed"); });
+                item.classList.add("is-pressed");
+            });
+            // 押したまま指をずらして離したとき（移動しないとき）は元に戻す
+            item.addEventListener("pointercancel", function () { item.classList.remove("is-pressed"); });
+        });
+        // ブラウザの「戻る」でこの画面に戻ってきたときは、色を残さない
+        window.addEventListener("pageshow", function () {
+            items.forEach(function (item) { item.classList.remove("is-pressed"); });
+        });
+    })();
+</script>
 <!-- パスワード入力欄に表示／非表示ボタンを付ける -->
 <script src="{% static 'js/password_toggle.js' %}"></script>
 </body>
