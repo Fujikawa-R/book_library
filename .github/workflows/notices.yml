@@ -19,7 +19,8 @@ on:
 
 jobs:
   notices:
-    runs-on: ubuntu-latest
+    # ubuntu-latest（26.04）では Python 3.11.9 が見つからずに失敗したので、24.04 に固定する
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -33,7 +34,8 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version-file: .python-version
+          # 3.11 系の、用意されている中で一番新しいものを使う
+          python-version: "3.11"
           cache: pip
 
       - run: pip install -r requirements.txt
